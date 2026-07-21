@@ -1219,7 +1219,7 @@ ValueChanged="Slider_ValueChanged"/>
                                                     HorizontalAlignment="Left"
                                                     Margin="8,0,0,0"
                                                     Style="{StaticResource ToolbarButton}"
-                                                    Click="BtnAddMineContent_Click"/>
+                                                    Click="BtnAddZoneContent_Click" Tag="Player.Mines"/>
                                         </DockPanel>
                                         <!-- Treasures -->
                                         <DockPanel x:Name="StickyTreasures" Visibility="Collapsed">
@@ -1236,7 +1236,7 @@ ValueChanged="Slider_ValueChanged"/>
                                                     HorizontalAlignment="Left"
                                                     Margin="8,0,0,0"
                                                     Style="{StaticResource ToolbarButton}"
-                                                    Click="BtnAddTreasureContent_Click"/>
+                                                    Click="BtnAddZoneContent_Click" Tag="Player.Treasures"/>
                                         </DockPanel>
                                         <!-- Unit Recruitment -->
                                         <DockPanel x:Name="StickyUnitRecruitment" Visibility="Collapsed">
@@ -1253,7 +1253,7 @@ ValueChanged="Slider_ValueChanged"/>
                                                     HorizontalAlignment="Left"
                                                     Margin="8,0,0,0"
                                                     Style="{StaticResource ToolbarButton}"
-                                                    Click="BtnAddUnitRecruitmentContent_Click"/>
+                                                    Click="BtnAddZoneContent_Click" Tag="Player.UnitRecruitment"/>
                                         </DockPanel>
                                         <!-- Resource Banks -->
                                         <DockPanel x:Name="StickyResourceBanks" Visibility="Collapsed">
@@ -1270,7 +1270,7 @@ ValueChanged="Slider_ValueChanged"/>
                                                     HorizontalAlignment="Left"
                                                     Margin="8,0,0,0"
                                                     Style="{StaticResource ToolbarButton}"
-                                                    Click="BtnAddResourceBankContent_Click"/>
+                                                    Click="BtnAddZoneContent_Click" Tag="Player.ResourceBanks"/>
                                         </DockPanel>
                                         <!-- Utility Structures -->
                                         <DockPanel x:Name="StickyUtilityStructures" Visibility="Collapsed">
@@ -1287,7 +1287,7 @@ ValueChanged="Slider_ValueChanged"/>
                                                     HorizontalAlignment="Left"
                                                     Margin="8,0,0,0"
                                                     Style="{StaticResource ToolbarButton}"
-                                                    Click="BtnAddUtilityStructureContent_Click"/>
+                                                    Click="BtnAddZoneContent_Click" Tag="Player.UtilityStructures"/>
                                         </DockPanel>
                                         <!-- Hero Improvement Structures -->
                                         <DockPanel x:Name="StickyHeroImprovementStructures" Visibility="Collapsed">
@@ -1304,7 +1304,7 @@ ValueChanged="Slider_ValueChanged"/>
                                                     HorizontalAlignment="Left"
                                                     Margin="8,0,0,0"
                                                     Style="{StaticResource ToolbarButton}"
-                                                    Click="BtnAddHeroImprovementContent_Click"/>
+                                                    Click="BtnAddZoneContent_Click" Tag="Player.HeroImprovement"/>
                                         </DockPanel>
                                     </Grid>
                                     <ScrollViewer x:Name="PlayerZonesScrollViewer"
@@ -1328,7 +1328,7 @@ ValueChanged="Slider_ValueChanged"/>
                                                         HorizontalAlignment="Left"
                                                         Margin="8,0,0,0"
                                                         Style="{StaticResource ToolbarButton}"
-                                                        Click="BtnAddMineContent_Click"/>
+                                                        Click="BtnAddZoneContent_Click" Tag="Player.Mines"/>
                                             </DockPanel>
                                             <ItemsControl x:Name="MinesControl" ItemsSource="{Binding MineContentItems}" Tag="3">
                                                 <ItemsControl.ItemsPanel>
@@ -1358,7 +1358,7 @@ ValueChanged="Slider_ValueChanged"/>
                                                         HorizontalAlignment="Left"
                                                         Margin="8,0,0,0"
                                                         Style="{StaticResource ToolbarButton}"
-                                                        Click="BtnAddTreasureContent_Click"/>
+                                                        Click="BtnAddZoneContent_Click" Tag="Player.Treasures"/>
                                             </DockPanel>
                                             <ItemsControl x:Name="TreasuresControl" ItemsSource="{Binding TreasureContentItems}" Tag="8">
                                                <ItemsControl.ItemsPanel>
@@ -1388,7 +1388,7 @@ ValueChanged="Slider_ValueChanged"/>
                                                         HorizontalAlignment="Left"
                                                         Margin="8,0,0,0"
                                                         Style="{StaticResource ToolbarButton}"
-                                                    Click="BtnAddUnitRecruitmentContent_Click"/>
+                                                    Click="BtnAddZoneContent_Click" Tag="Player.UnitRecruitment"/>
                                             </DockPanel>
                                                 <ItemsControl x:Name="UnitRecruitmentControl" ItemsSource="{Binding UnitRecruitmentContentItems}" Tag="8">
                                                 <ItemsControl.ItemsPanel>
@@ -1418,7 +1418,7 @@ ValueChanged="Slider_ValueChanged"/>
                                                         HorizontalAlignment="Left"
                                                         Margin="8,0,0,0"
                                                         Style="{StaticResource ToolbarButton}"
-                                                        Click="BtnAddResourceBankContent_Click"/>
+                                                        Click="BtnAddZoneContent_Click" Tag="Player.ResourceBanks"/>
                                             </DockPanel>
                                             <ItemsControl x:Name="ResourceBanksControl" ItemsSource="{Binding ResourceBankContentItems}" Tag="8">
                                                 <ItemsControl.ItemsPanel>
@@ -1448,7 +1448,7 @@ ValueChanged="Slider_ValueChanged"/>
                                                         HorizontalAlignment="Left"
                                                         Margin="8,0,0,0"
                                                         Style="{StaticResource ToolbarButton}"
-                                                    Click="BtnAddUtilityStructureContent_Click"/>
+                                                    Click="BtnAddZoneContent_Click" Tag="Player.UtilityStructures"/>
                                             </DockPanel>
                                                 <ItemsControl x:Name="UtilityStructuresControl" ItemsSource="{Binding UtilityStructureContentItems}" Tag="8">
                                                 <ItemsControl.ItemsPanel>
@@ -1478,7 +1478,7 @@ ValueChanged="Slider_ValueChanged"/>
                                                         HorizontalAlignment="Left"
                                                         Margin="8,0,0,0"
                                                         Style="{StaticResource ToolbarButton}"
-                                                    Click="BtnAddHeroImprovementContent_Click"/>
+                                                    Click="BtnAddZoneContent_Click" Tag="Player.HeroImprovement"/>
                                             </DockPanel>
                                             <ItemsControl x:Name="HeroImprovementStructuresControl" ItemsSource="{Binding HeroImprovementStructureContentItems}" Tag="8">
                                                 <ItemsControl.ItemsPanel>
@@ -1513,7 +1513,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,0,0,10">
                                             <TextBlock Text="&#x25C6;  Mines" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbLowNeutralMineContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddLowNeutralMineContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="LowNeutral.Mines"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding LowNeutralMineContentItems}" Tag="5">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1526,7 +1526,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,8,0,10">
                                             <TextBlock Text="&#x25C6;  Treasures" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbLowNeutralTreasureContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddLowNeutralTreasureContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="LowNeutral.Treasures"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding LowNeutralTreasureContentItems}" Tag="8">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1539,7 +1539,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,8,0,10">
                                             <TextBlock Text="&#x25C6;  Unit Recruitment" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbLowNeutralUnitRecruitmentContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddLowNeutralUnitRecruitmentContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="LowNeutral.UnitRecruitment"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding LowNeutralUnitRecruitmentContentItems}" Tag="5">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1552,7 +1552,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,8,0,10">
                                             <TextBlock Text="&#x25C6;  Resource Banks" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbLowNeutralResourceBankContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddLowNeutralResourceBankContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="LowNeutral.ResourceBanks"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding LowNeutralResourceBankContentItems}" Tag="5">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1565,7 +1565,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,8,0,10">
                                             <TextBlock Text="&#x25C6;  Utility Structures" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbLowNeutralUtilityStructureContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddLowNeutralUtilityStructureContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="LowNeutral.UtilityStructures"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding LowNeutralUtilityStructureContentItems}" Tag="5">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1578,7 +1578,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,8,0,10">
                                             <TextBlock Text="&#x25C6;  Hero Improvement Structures" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbLowNeutralHeroImprovementContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddLowNeutralHeroImprovementContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="LowNeutral.HeroImprovement"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding LowNeutralHeroImprovementStructureContentItems}" Tag="5">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1603,7 +1603,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,0,0,10">
                                             <TextBlock Text="&#x25C6;  Mines" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbMediumNeutralMineContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddMediumNeutralMineContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="MediumNeutral.Mines"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding MediumNeutralMineContentItems}" Tag="5">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1615,7 +1615,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,8,0,10">
                                             <TextBlock Text="&#x25C6;  Treasures" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbMediumNeutralTreasureContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddMediumNeutralTreasureContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="MediumNeutral.Treasures"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding MediumNeutralTreasureContentItems}" Tag="8">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1627,7 +1627,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,8,0,10">
                                             <TextBlock Text="&#x25C6;  Unit Recruitment" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbMediumNeutralUnitRecruitmentContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddMediumNeutralUnitRecruitmentContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="MediumNeutral.UnitRecruitment"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding MediumNeutralUnitRecruitmentContentItems}" Tag="5">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1639,7 +1639,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,8,0,10">
                                             <TextBlock Text="&#x25C6;  Resource Banks" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbMediumNeutralResourceBankContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddMediumNeutralResourceBankContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="MediumNeutral.ResourceBanks"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding MediumNeutralResourceBankContentItems}" Tag="5">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1651,7 +1651,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,8,0,10">
                                             <TextBlock Text="&#x25C6;  Utility Structures" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbMediumNeutralUtilityStructureContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddMediumNeutralUtilityStructureContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="MediumNeutral.UtilityStructures"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding MediumNeutralUtilityStructureContentItems}" Tag="5">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1663,7 +1663,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,8,0,10">
                                             <TextBlock Text="&#x25C6;  Hero Improvement Structures" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbMediumNeutralHeroImprovementContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddMediumNeutralHeroImprovementContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="MediumNeutral.HeroImprovement"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding MediumNeutralHeroImprovementStructureContentItems}" Tag="5">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1687,7 +1687,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,0,0,10">
                                             <TextBlock Text="&#x25C6;  Mines" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbHighNeutralMineContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddHighNeutralMineContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="HighNeutral.Mines"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding HighNeutralMineContentItems}" Tag="5">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1699,7 +1699,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,8,0,10">
                                             <TextBlock Text="&#x25C6;  Treasures" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbHighNeutralTreasureContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddHighNeutralTreasureContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="HighNeutral.Treasures"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding HighNeutralTreasureContentItems}" Tag="8">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1711,7 +1711,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,8,0,10">
                                             <TextBlock Text="&#x25C6;  Unit Recruitment" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbHighNeutralUnitRecruitmentContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddHighNeutralUnitRecruitmentContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="HighNeutral.UnitRecruitment"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding HighNeutralUnitRecruitmentContentItems}" Tag="5">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1723,7 +1723,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,8,0,10">
                                             <TextBlock Text="&#x25C6;  Resource Banks" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbHighNeutralResourceBankContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddHighNeutralResourceBankContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="HighNeutral.ResourceBanks"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding HighNeutralResourceBankContentItems}" Tag="5">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1735,7 +1735,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,8,0,10">
                                             <TextBlock Text="&#x25C6;  Utility Structures" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbHighNeutralUtilityStructureContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddHighNeutralUtilityStructureContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="HighNeutral.UtilityStructures"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding HighNeutralUtilityStructureContentItems}" Tag="5">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1747,7 +1747,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,8,0,10">
                                             <TextBlock Text="&#x25C6;  Hero Improvement Structures" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbHighNeutralHeroImprovementContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddHighNeutralHeroImprovementContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="HighNeutral.HeroImprovement"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding HighNeutralHeroImprovementStructureContentItems}" Tag="5">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1771,7 +1771,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,0,0,10">
                                             <TextBlock Text="&#x25C6;  Mines" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbHubZoneMineContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddHubZoneMineContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="HubZone.Mines"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding HubZoneMineContentItems}" Tag="5">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1783,7 +1783,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,8,0,10">
                                             <TextBlock Text="&#x25C6;  Treasures" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbHubZoneTreasureContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddHubZoneTreasureContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="HubZone.Treasures"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding HubZoneTreasureContentItems}" Tag="8">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1795,7 +1795,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,8,0,10">
                                             <TextBlock Text="&#x25C6;  Unit Recruitment" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbHubZoneUnitRecruitmentContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddHubZoneUnitRecruitmentContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="HubZone.UnitRecruitment"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding HubZoneUnitRecruitmentContentItems}" Tag="5">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1807,7 +1807,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,8,0,10">
                                             <TextBlock Text="&#x25C6;  Resource Banks" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbHubZoneResourceBankContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddHubZoneResourceBankContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="HubZone.ResourceBanks"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding HubZoneResourceBankContentItems}" Tag="5">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1819,7 +1819,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,8,0,10">
                                             <TextBlock Text="&#x25C6;  Utility Structures" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbHubZoneUtilityStructureContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddHubZoneUtilityStructureContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="HubZone.UtilityStructures"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding HubZoneUtilityStructureContentItems}" Tag="5">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1831,7 +1831,7 @@ ValueChanged="Slider_ValueChanged"/>
                                         <DockPanel Margin="0,8,0,10">
                                             <TextBlock Text="&#x25C6;  Hero Improvement Structures" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                                             <ComboBox x:Name="CmbHubZoneHeroImprovementContentPreset" Width="170" DockPanel.Dock="Left"/>
-                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddHubZoneHeroImprovementContent_Click"/>
+                                            <Button Content="Add Content" Width="100" HorizontalAlignment="Left" Margin="8,0,0,0" Style="{StaticResource ToolbarButton}" Click="BtnAddZoneContent_Click" Tag="HubZone.HeroImprovement"/>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding HubZoneHeroImprovementStructureContentItems}" Tag="5">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>

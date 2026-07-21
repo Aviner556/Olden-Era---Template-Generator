@@ -26,7 +26,19 @@ namespace Olden_Era___Template_Editor
         private const int SimpleModeMaxZones = 32;
         private const int AdvancedModeMaxZones = 32;
 
-        private static readonly HttpClient Http = new();
+        private static readonly HttpClient Http = CreateHttpClient();
+
+        private static HttpClient CreateHttpClient()
+        {
+            var client = new HttpClient();
+            // Set the User-Agent once at initialization. The shared HttpClient may service
+            // concurrent requests (fire-and-forget update check + download), so mutating
+            // DefaultRequestHeaders per-call is not thread-safe.
+            var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+            client.DefaultRequestHeaders.UserAgent.Add(
+                new ProductInfoHeaderValue("OldenEraTemplateGenerator", version?.ToString() ?? "0"));
+            return client;
+        }
 
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
@@ -395,10 +407,6 @@ namespace Olden_Era___Template_Editor
         {
             try
             {
-                Http.DefaultRequestHeaders.UserAgent.Clear();
-                Http.DefaultRequestHeaders.UserAgent.Add(
-                    new ProductInfoHeaderValue("OldenEraTemplateGenerator", currentVersion?.ToString() ?? "0"));
-
                 using var response = await Http.GetAsync(GitHubApiLatestRelease);
                 if (!response.IsSuccessStatusCode) return;
 
@@ -449,7 +457,15 @@ namespace Olden_Era___Template_Editor
 
                 await DownloadAndLaunchUpdateAsync(asset, latestVersion);
             }
-            catch { /* Network unavailable or API error — silently ignore. */ }
+            catch (HttpRequestException) { /* Network unavailable or API error — silently ignore. */ }
+            catch (TaskCanceledException) { /* Request timed out — silently ignore. */ }
+            catch (JsonException) { /* Malformed release payload — silently ignore. */ }
+            catch (Exception ex)
+            {
+                // Unexpected failure (not network/payload) — the update check must never
+                // take down the app, but don't hide the bug in debug builds.
+                Debug.WriteLine($"Update check failed unexpectedly: {ex}");
+            }
         }
 
         private async Task DownloadAndLaunchUpdateAsync(GitHubReleaseAsset asset, Version latestVersion)
@@ -511,19 +527,49 @@ namespace Olden_Era___Template_Editor
                 Dispatcher.Invoke(() => progressWindow?.ForceClose());
                 return;
             }
-            catch
+            catch (Exception ex)
             {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { /* best effort */ }
                 Dispatcher.Invoke(() =>
                 {
                     progressWindow?.ForceClose();
                     MessageBox.Show(
-                        "Download failed. The releases page will be opened instead.",
+                        $"Download failed: {ex.Message}\n\nThe releases page will be opened instead.",
                         "Update Failed",
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning);
                     Process.Start(new ProcessStartInfo(GitHubReleasesPage) { UseShellExecute = true });
                 });
                 return;
+            }
+
+            // Verify download integrity against the SHA-256 digest GitHub publishes
+            // for release assets. Older releases may lack the digest — skip then.
+            if (asset.Digest?.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                string expected = asset.Digest["sha256:".Length..];
+                string actual;
+                await using (var verifyStream = File.OpenRead(tempPath))
+                {
+                    actual = Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(verifyStream));
+                }
+
+                if (!actual.Equals(expected, StringComparison.OrdinalIgnoreCase))
+                {
+                    try { File.Delete(tempPath); } catch { /* best effort */ }
+                    Dispatcher.Invoke(() =>
+                    {
+                        progressWindow?.ForceClose();
+                        MessageBox.Show(
+                            "The downloaded update failed its integrity check (SHA-256 mismatch) and was discarded.\n\n" +
+                            "The releases page will be opened instead.",
+                            "Update Failed",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Warning);
+                        Process.Start(new ProcessStartInfo(GitHubReleasesPage) { UseShellExecute = true });
+                    });
+                    return;
+                }
             }
             // Replace the running exe with the downloaded file using a batch script
             // (the running exe cannot be overwritten directly while the process holds it).
@@ -543,8 +589,10 @@ namespace Olden_Era___Template_Editor
                 string batContent =
                     $"@echo off\r\n" +
                     $":WAIT\r\n" +
-                    $"tasklist /FI \"PID eq {pid}\" 2>NUL | find \"{pid}\" >NUL\r\n" +
-                    $"if not errorlevel 1 ( timeout /t 1 /nobreak >NUL & goto WAIT )\r\n" +
+                    // tasklist prints "INFO: No tasks are running..." to stdout when the PID is gone.
+                    // Match that prefix instead of a fragile substring search for the PID number.
+                    $"tasklist /FI \"PID eq {pid}\" /NH 2>NUL | findstr /B /C:\"INFO:\" >NUL\r\n" +
+                    $"if errorlevel 1 ( timeout /t 1 /nobreak >NUL & goto WAIT )\r\n" +
                     $"copy /Y \"{tempPath}\" \"{currentExe}\"\r\n" +
                     $"start \"\" \"{currentExe}\"\r\n" +
                     $"del \"{tempPath}\"\r\n" +
@@ -603,6 +651,10 @@ namespace Olden_Era___Template_Editor
 
             [JsonPropertyName("browser_download_url")]
             public string? BrowserDownloadUrl { get; set; }
+
+            // SHA-256 of the asset as published by the GitHub API, e.g. "sha256:abc…".
+            [JsonPropertyName("digest")]
+            public string? Digest { get; set; }
         }
 
         private void MarkDirty()
@@ -1217,7 +1269,11 @@ namespace Olden_Era___Template_Editor
         private void ApplyVictoryPreset(string victoryCondition)
         {
             ChkLostStartCity.IsChecked = false;
-            if (ChkSingleHeroMode.IsChecked != true) ChkLostStartHero.IsChecked = false;            ChkCityHold.IsChecked = false;
+            if (ChkSingleHeroMode.IsChecked != true)
+            {
+                ChkLostStartHero.IsChecked = false;
+            }
+            ChkCityHold.IsChecked = false;
             ChkGladiatorArena.IsChecked = false;
             ChkTournament.IsChecked = false;
 
@@ -1347,53 +1403,59 @@ namespace Olden_Era___Template_Editor
             MarkDirty();
         }
 
-        private void BtnAddMineContent_Click(object sender, RoutedEventArgs e)
+        // Shared handler for every "Add Content" button. The button's Tag encodes
+        // "<Zone>.<Group>" (e.g. "LowNeutral.Mines") and is resolved to the matching
+        // preset ComboBox and target collection below.
+        private void BtnAddZoneContent_Click(object sender, RoutedEventArgs e)
         {
             if (!IsInitialized) return;
+            if (sender is not FrameworkElement { Tag: string key }) return;
 
-            string name = CmbZoneContentPreset.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_playerZoneMandatoryContent.mines, name);
+            var (combo, target) = ResolveZoneContentTarget(key);
+            if (combo == null || target == null) return;
+
+            AddZoneContentItemFromName(target, combo.SelectedItem as string ?? string.Empty);
         }
 
-        private void BtnAddTreasureContent_Click(object sender, RoutedEventArgs e)
+        private (ComboBox? Combo, ObservableCollection<ZoneContentItemUI>? Target) ResolveZoneContentTarget(string key) => key switch
         {
-            if (!IsInitialized) return;
+            "Player.Mines"                 => (CmbZoneContentPreset,                       _playerZoneMandatoryContent.mines),
+            "Player.Treasures"             => (CmbTreasureContentPreset,                   _playerZoneMandatoryContent.treasures),
+            "Player.UnitRecruitment"       => (CmbUnitRecruitmentContentPreset,            _playerZoneMandatoryContent.unitRecruitment),
+            "Player.ResourceBanks"         => (CmbResourceBankContentPreset,               _playerZoneMandatoryContent.resourceBanks),
+            "Player.UtilityStructures"     => (CmbUtilityStructureContentPreset,           _playerZoneMandatoryContent.utilityStructures),
+            "Player.HeroImprovement"       => (CmbHeroImprovementContentPreset,            _playerZoneMandatoryContent.heroImprovementStructures),
 
-            string name = CmbTreasureContentPreset.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_playerZoneMandatoryContent.treasures, name);
-        }
+            "LowNeutral.Mines"             => (CmbLowNeutralMineContentPreset,             _lowNeutralMandatoryContent.mines),
+            "LowNeutral.Treasures"         => (CmbLowNeutralTreasureContentPreset,         _lowNeutralMandatoryContent.treasures),
+            "LowNeutral.UnitRecruitment"   => (CmbLowNeutralUnitRecruitmentContentPreset,  _lowNeutralMandatoryContent.unitRecruitment),
+            "LowNeutral.ResourceBanks"     => (CmbLowNeutralResourceBankContentPreset,     _lowNeutralMandatoryContent.resourceBanks),
+            "LowNeutral.UtilityStructures" => (CmbLowNeutralUtilityStructureContentPreset, _lowNeutralMandatoryContent.utilityStructures),
+            "LowNeutral.HeroImprovement"   => (CmbLowNeutralHeroImprovementContentPreset,  _lowNeutralMandatoryContent.heroImprovementStructures),
 
-        private void BtnAddUnitRecruitmentContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
+            "MediumNeutral.Mines"             => (CmbMediumNeutralMineContentPreset,             _mediumNeutralMandatoryContent.mines),
+            "MediumNeutral.Treasures"         => (CmbMediumNeutralTreasureContentPreset,         _mediumNeutralMandatoryContent.treasures),
+            "MediumNeutral.UnitRecruitment"   => (CmbMediumNeutralUnitRecruitmentContentPreset,  _mediumNeutralMandatoryContent.unitRecruitment),
+            "MediumNeutral.ResourceBanks"     => (CmbMediumNeutralResourceBankContentPreset,     _mediumNeutralMandatoryContent.resourceBanks),
+            "MediumNeutral.UtilityStructures" => (CmbMediumNeutralUtilityStructureContentPreset, _mediumNeutralMandatoryContent.utilityStructures),
+            "MediumNeutral.HeroImprovement"   => (CmbMediumNeutralHeroImprovementContentPreset,  _mediumNeutralMandatoryContent.heroImprovementStructures),
 
-            string name = (FindName("CmbUnitRecruitmentContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_playerZoneMandatoryContent.unitRecruitment, name);
-        }
+            "HighNeutral.Mines"             => (CmbHighNeutralMineContentPreset,             _highNeutralMandatoryContent.mines),
+            "HighNeutral.Treasures"         => (CmbHighNeutralTreasureContentPreset,         _highNeutralMandatoryContent.treasures),
+            "HighNeutral.UnitRecruitment"   => (CmbHighNeutralUnitRecruitmentContentPreset,  _highNeutralMandatoryContent.unitRecruitment),
+            "HighNeutral.ResourceBanks"     => (CmbHighNeutralResourceBankContentPreset,     _highNeutralMandatoryContent.resourceBanks),
+            "HighNeutral.UtilityStructures" => (CmbHighNeutralUtilityStructureContentPreset, _highNeutralMandatoryContent.utilityStructures),
+            "HighNeutral.HeroImprovement"   => (CmbHighNeutralHeroImprovementContentPreset,  _highNeutralMandatoryContent.heroImprovementStructures),
 
-        private void BtnAddResourceBankContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
+            "HubZone.Mines"             => (CmbHubZoneMineContentPreset,             _hubZoneMandatoryContent.mines),
+            "HubZone.Treasures"         => (CmbHubZoneTreasureContentPreset,         _hubZoneMandatoryContent.treasures),
+            "HubZone.UnitRecruitment"   => (CmbHubZoneUnitRecruitmentContentPreset,  _hubZoneMandatoryContent.unitRecruitment),
+            "HubZone.ResourceBanks"     => (CmbHubZoneResourceBankContentPreset,     _hubZoneMandatoryContent.resourceBanks),
+            "HubZone.UtilityStructures" => (CmbHubZoneUtilityStructureContentPreset, _hubZoneMandatoryContent.utilityStructures),
+            "HubZone.HeroImprovement"   => (CmbHubZoneHeroImprovementContentPreset,  _hubZoneMandatoryContent.heroImprovementStructures),
 
-            string name = (FindName("CmbResourceBankContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty; 
-            AddZoneContentItemFromName(_playerZoneMandatoryContent.resourceBanks, name);   
-        }
-
-        private void BtnAddUtilityStructureContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-
-            string name = (FindName("CmbUtilityStructureContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_playerZoneMandatoryContent.utilityStructures, name);
-        }
-
-        private void BtnAddHeroImprovementContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-
-            string name = (FindName("CmbHeroImprovementContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_playerZoneMandatoryContent.heroImprovementStructures, name);
-        }
+            _ => (null, null)
+        };
 
         private void BtnRemoveZoneContent_Click(object sender, RoutedEventArgs e)
         {
@@ -1471,159 +1533,6 @@ namespace Olden_Era___Template_Editor
             MarkDirty();
         }
 
-        // -- Low Neutral add handlers --
-        private void BtnAddLowNeutralMineContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbLowNeutralMineContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_lowNeutralMandatoryContent.mines, name);
-        }
-        private void BtnAddLowNeutralTreasureContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbLowNeutralTreasureContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_lowNeutralMandatoryContent.treasures, name);
-        }
-        private void BtnAddLowNeutralUnitRecruitmentContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbLowNeutralUnitRecruitmentContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_lowNeutralMandatoryContent.unitRecruitment, name);
-        }
-        private void BtnAddLowNeutralResourceBankContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbLowNeutralResourceBankContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_lowNeutralMandatoryContent.resourceBanks, name);
-        }
-        private void BtnAddLowNeutralUtilityStructureContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbLowNeutralUtilityStructureContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_lowNeutralMandatoryContent.utilityStructures, name);
-        }
-        private void BtnAddLowNeutralHeroImprovementContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbLowNeutralHeroImprovementContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_lowNeutralMandatoryContent.heroImprovementStructures, name);
-        }
-
-        // -- Medium Neutral add handlers --
-        private void BtnAddMediumNeutralMineContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbMediumNeutralMineContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_mediumNeutralMandatoryContent.mines, name);
-        }
-        private void BtnAddMediumNeutralTreasureContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbMediumNeutralTreasureContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_mediumNeutralMandatoryContent.treasures, name);
-        }
-        private void BtnAddMediumNeutralUnitRecruitmentContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbMediumNeutralUnitRecruitmentContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_mediumNeutralMandatoryContent.unitRecruitment, name);
-        }
-        private void BtnAddMediumNeutralResourceBankContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbMediumNeutralResourceBankContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_mediumNeutralMandatoryContent.resourceBanks, name);
-        }
-        private void BtnAddMediumNeutralUtilityStructureContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbMediumNeutralUtilityStructureContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_mediumNeutralMandatoryContent.utilityStructures, name);
-        }
-        private void BtnAddMediumNeutralHeroImprovementContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbMediumNeutralHeroImprovementContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_mediumNeutralMandatoryContent.heroImprovementStructures, name);
-        }
-
-        // -- High Neutral add handlers --
-        private void BtnAddHighNeutralMineContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbHighNeutralMineContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_highNeutralMandatoryContent.mines, name);
-        }
-        private void BtnAddHighNeutralTreasureContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbHighNeutralTreasureContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_highNeutralMandatoryContent.treasures, name);
-        }
-        private void BtnAddHighNeutralUnitRecruitmentContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbHighNeutralUnitRecruitmentContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_highNeutralMandatoryContent.unitRecruitment, name);
-        }
-        private void BtnAddHighNeutralResourceBankContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbHighNeutralResourceBankContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_highNeutralMandatoryContent.resourceBanks, name);
-        }
-        private void BtnAddHighNeutralUtilityStructureContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbHighNeutralUtilityStructureContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_highNeutralMandatoryContent.utilityStructures, name);
-        }
-        private void BtnAddHighNeutralHeroImprovementContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbHighNeutralHeroImprovementContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_highNeutralMandatoryContent.heroImprovementStructures, name);
-        }
-
-        // -- Hub Zone add handlers --
-        private void BtnAddHubZoneMineContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbHubZoneMineContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_hubZoneMandatoryContent.mines, name);
-        }
-        private void BtnAddHubZoneTreasureContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbHubZoneTreasureContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_hubZoneMandatoryContent.treasures, name);
-        }
-        private void BtnAddHubZoneUnitRecruitmentContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbHubZoneUnitRecruitmentContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_hubZoneMandatoryContent.unitRecruitment, name);
-        }
-        private void BtnAddHubZoneResourceBankContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbHubZoneResourceBankContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_hubZoneMandatoryContent.resourceBanks, name);
-        }
-        private void BtnAddHubZoneUtilityStructureContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbHubZoneUtilityStructureContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_hubZoneMandatoryContent.utilityStructures, name);
-        }
-        private void BtnAddHubZoneHeroImprovementContent_Click(object sender, RoutedEventArgs e)
-        {
-            if (!IsInitialized) return;
-            string name = (FindName("CmbHubZoneHeroImprovementContentPreset") as ComboBox)?.SelectedItem as string ?? string.Empty;
-            AddZoneContentItemFromName(_hubZoneMandatoryContent.heroImprovementStructures, name);
-        }
-
-        
         private static ZoneContentItemUI CreateZoneContentItem(SidMapping preset, IContentRule contentRule, int count = 1)
         {
             return CreateZoneContentItem(preset, new List<IContentRule> { contentRule }, count);
@@ -1717,12 +1626,12 @@ namespace Olden_Era___Template_Editor
             NeutralZoneSize       = _advancedZoneSettings ? SldNeutralZoneSize.Value : 1.0,
             HubZoneSize           = SldHubZoneSize.Value,
             HubZoneCastles        = (int)SldHubCastles.Value,
-            GuardRandomization    = SldGuardRandomization.Value / 100.0,
+            GuardRandomization    = _advancedZoneSettings ? SldGuardRandomization.Value / 100.0 : 0.05,
             HeroCountMin          = (int)SldHeroMin.Value,
             HeroCountMax          = (int)SldHeroMax.Value,
             HeroCountIncrement    = (int)SldHeroIncrement.Value,
             SingleHeroMode        = ChkSingleHeroMode.IsChecked == true,
-            Topology              = TopologyOptions[CmbTopology.SelectedIndex].Topology,
+            Topology              = CmbTopology.SelectedIndex >= 0 ? TopologyOptions[CmbTopology.SelectedIndex].Topology : MapTopology.Default,
             RandomPortals         = ChkRandomPortals.IsChecked == true,
             MaxPortalConnections  = (int)SldMaxPortals.Value,
             SpawnRemoteFootholds  = ChkSpawnFootholds.IsChecked == true,
@@ -1878,6 +1787,53 @@ namespace Olden_Era___Template_Editor
             }
         }
 
+        protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+        {
+            if (_isDirty)
+            {
+                var result = MessageBox.Show(
+                    "You have unsaved changes. Do you want to save before closing?",
+                    "Unsaved Changes",
+                    MessageBoxButton.YesNoCancel,
+                    MessageBoxImage.Warning);
+
+                switch (result)
+                {
+                    case MessageBoxResult.Cancel:
+                        e.Cancel = true;
+                        break;
+                    case MessageBoxResult.Yes:
+                        bool saved;
+                        if (_currentSettingsPath is not null)
+                        {
+                            saved = SaveToPath(_currentSettingsPath);
+                        }
+                        else
+                        {
+                            var dlg = new SaveFileDialog
+                            {
+                                Title      = "Save Settings As",
+                                Filter     = "Template Settings (*.oetgs)|*.oetgs|All files (*.*)|*.*",
+                                FileName   = TxtTemplateName.Text.Trim().Length > 0 ? TxtTemplateName.Text.Trim() : "My Settings",
+                                DefaultExt = ".oetgs",
+                            };
+                            // User cancelled the Save dialog — cancel the close too.
+                            saved = dlg.ShowDialog() == true && SaveToPath(dlg.FileName);
+                        }
+
+                        // If the save failed or was cancelled, keep the window open.
+                        if (!saved)
+                            e.Cancel = true;
+                        break;
+                    case MessageBoxResult.No:
+                        // Discard changes and allow the window to close.
+                        break;
+                }
+            }
+
+            base.OnClosing(e);
+        }
+
         private void BtnNew_Click(object sender, RoutedEventArgs e)
         {
             var result = MessageBox.Show("Reset all settings to defaults?", "New Settings",
@@ -1951,10 +1907,20 @@ namespace Olden_Era___Template_Editor
         private bool _connectionsHaveErrors = false;
         private readonly DispatcherTimer _connectionPreviewRefreshDebounce = new() { Interval = TimeSpan.FromMilliseconds(120) };
         private bool _connectionPreviewRefreshPending = false;
+        // Guards against overlapping preview generations (button re-click while running).
+        private bool _previewInProgress = false;
 
-        private void BtnPreview_Click(object sender, RoutedEventArgs e)
+        private async void BtnPreview_Click(object sender, RoutedEventArgs e)
         {
-            if (!Validate()) return;
+            await GeneratePreviewAsync();
+        }
+
+        // Runs generation + preview rendering off the UI thread so large maps
+        // don't freeze the window. Returns true when a template was generated.
+        private async Task<bool> GeneratePreviewAsync()
+        {
+            if (_previewInProgress) return false;
+            if (!Validate()) return false;
 
             if (_connectionsEditedByUser)
             {
@@ -1964,36 +1930,64 @@ namespace Olden_Era___Template_Editor
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Warning);
 
-                if (proceed != MessageBoxResult.Yes) return;
+                if (proceed != MessageBoxResult.Yes) return false;
 
                 _connectionsEditedByUser = false;
                 _connectionsHaveErrors   = false;
             }
 
             var settings = BuildSettings();
-            _generatedTemplate = TemplateGenerator.Generate(settings);
-            _generatedTopology = settings.Topology;
 
-            var variant = _generatedTemplate.Variants?.FirstOrDefault();
+            _previewInProgress   = true;
+            BtnPreview.IsEnabled = false;
+            try
+            {
+                // Render() freezes the bitmap, so it can safely cross threads.
+                var (template, preview) = await Task.Run(() =>
+                {
+                    var t = TemplateGenerator.Generate(settings);
+                    return (t, TemplatePreviewPngWriter.Render(t, settings.Topology));
+                });
 
-            // Snapshot the freshly-generated connections for "Reset to Generated"
-            _originalGeneratedConnections = variant?.Connections?
-                .Select(c => ZoneConnectionEditorWindow.CloneConnection(c))
-                .ToList() ?? [];
+                _generatedTemplate = template;
+                _generatedTopology = settings.Topology;
 
-            // Collect player zone names for the editor colour coding
-            _playerZoneNames = variant?.Zones?
-                .Where(z => z.Name.StartsWith("Spawn-", StringComparison.Ordinal))
-                .Select(z => z.Name)
-                .ToHashSet(StringComparer.Ordinal) ?? new(StringComparer.Ordinal);
+                var freshVariant = _generatedTemplate.Variants?.FirstOrDefault();
 
-            _templateOutdated = false;
-            ImgPreview.Source = TemplatePreviewPngWriter.Render(_generatedTemplate, _generatedTopology);
-            lblNoPreview.Content = "?";
-            BtnSaveGenerated.Visibility   = Visibility.Visible;
-            InitializeConnectionEditorForGeneratedTemplate();
-            UpdateOutdatedWarning();
-            Validate(); // refresh warnings now that template is up to date
+                // Snapshot the freshly-generated connections for "Reset to Generated"
+                _originalGeneratedConnections = freshVariant?.Connections?
+                    .Select(c => ZoneConnectionEditorWindow.CloneConnection(c))
+                    .ToList() ?? [];
+
+                // Collect player zone names for the editor colour coding
+                _playerZoneNames = freshVariant?.Zones?
+                    .Where(z => z.Name.StartsWith("Spawn-", StringComparison.Ordinal))
+                    .Select(z => z.Name)
+                    .ToHashSet(StringComparer.Ordinal) ?? new(StringComparer.Ordinal);
+
+                _templateOutdated = false;
+                ImgPreview.Source = preview;
+                lblNoPreview.Content = "?";
+                BtnSaveGenerated.Visibility   = Visibility.Visible;
+                InitializeConnectionEditorForGeneratedTemplate();
+                UpdateOutdatedWarning();
+                Validate(); // refresh warnings now that template is up to date
+                return true;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    $"Template generation failed:\n{ex.Message}",
+                    "Generation Failed",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+                return false;
+            }
+            finally
+            {
+                _previewInProgress   = false;
+                BtnPreview.IsEnabled = true;
+            }
         }
 
         private void InitializeConnectionEditorForGeneratedTemplate()
@@ -2107,7 +2101,16 @@ namespace Olden_Era___Template_Editor
             }
 
             string json = JsonSerializer.Serialize(_generatedTemplate, JsonOptions);
-            File.WriteAllText(dlg.FileName, json);
+            try
+            {
+                File.WriteAllText(dlg.FileName, json);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Failed to save template:\n{ex.Message}", "Save Error",
+                                MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
 
             string previewPath = TemplatePreviewPngWriter.GetSidecarPath(dlg.FileName);
             string? previewError = null;
