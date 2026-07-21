@@ -83,7 +83,13 @@ public static class ContentRuleManager
             {
                 return ruleConstructor.Invoke(new object[] { savedRule }) as IContentRule;
             }
-            catch (ArgumentException)
+            catch (TargetInvocationException)
+            {
+                /* The rule constructor threw (e.g. validation failed). Skip this single
+                * bad rule rather than aborting the entire settings load. */
+                return null;
+            }
+            catch (Exception)
             {
                 /* We never should reach this state, but it'll help with debugging. */
                 return null;
@@ -99,7 +105,13 @@ public static class ContentRuleManager
             {
                 return ruleConstructor.Invoke(new object[] { savedRule, contentItem }) as IContentRule;
             }
-            catch (ArgumentException)
+            catch (TargetInvocationException)
+            {
+                /* The rule constructor threw (e.g. validation failed). Skip this single
+                * bad rule rather than aborting the entire settings load. */
+                return null;
+            }
+            catch (Exception)
             {
                 /* We never should reach this state, but it'll help with debugging. */
                 return null;

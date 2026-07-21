@@ -211,12 +211,17 @@ public static class ZoneContentManager
 
         var limits = new List<ContentCountLimit>();
 
-        limits.Add(new ContentCountLimit { Name = "content_limits_side", Limits = sidLimits });
-        limits.Add(new ContentCountLimit { Name = "content_limits_side_0_0", PlayerMin = 0, PlayerMax = 0, Limits = sidLimits });
+        // Each entry gets its own copy of the limits — sharing one list instance
+        // would make a later mutation of one entry silently affect all of them.
+        List<ContentSidLimit> CloneSidLimits() =>
+            sidLimits.Select(l => new ContentSidLimit { Sid = l.Sid, MaxCount = l.MaxCount }).ToList();
+
+        limits.Add(new ContentCountLimit { Name = "content_limits_side", Limits = CloneSidLimits() });
+        limits.Add(new ContentCountLimit { Name = "content_limits_side_0_0", PlayerMin = 0, PlayerMax = 0, Limits = CloneSidLimits() });
 
         for (int a = 1; a <= 5; a++)
             for (int b = a + 1; b <= 6; b++)
-                limits.Add(new ContentCountLimit { Name = $"content_limits_side_{a}_{b}", PlayerMin = a, PlayerMax = b, Limits = sidLimits });
+                limits.Add(new ContentCountLimit { Name = $"content_limits_side_{a}_{b}", PlayerMin = a, PlayerMax = b, Limits = CloneSidLimits() });
 
         return limits;
     }

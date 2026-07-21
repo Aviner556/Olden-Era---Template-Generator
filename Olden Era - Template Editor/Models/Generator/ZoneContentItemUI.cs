@@ -45,13 +45,13 @@ namespace Olden_Era___Template_Editor.Models
         {
             get
             {
-                string markers = string.Empty;
+                List<string> markers = new List<string>();
 
                 foreach(var rule in Rules)
                 {
                     if (!string.IsNullOrEmpty(rule.Marker))
                     {
-                        markers += rule.Marker + " ";
+                        markers.Add(rule.Marker);
                     }
                 }
                 return string.Join(" ", markers);
