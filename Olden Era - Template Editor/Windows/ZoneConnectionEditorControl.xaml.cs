@@ -138,7 +138,7 @@ namespace Olden_Era___Template_Editor
             {
                 Variants = [new Variant { Zones = _zones, Connections = _connections }]
             };
-            var rawPositions = TemplatePreviewPngWriter.ComputeLayout(miniTemplate, _topology);
+            var (rawPositions, _) = TemplatePreviewPngWriter.ComputeLayout(miniTemplate, _topology);
 
             double sx = cw / 700.0;
             double sy = ch / 700.0;

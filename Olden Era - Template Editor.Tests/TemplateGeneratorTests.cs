@@ -829,8 +829,7 @@ public class TemplateGeneratorTests
             double zoneRadius = 0;
             RunOnStaThread(() =>
             {
-                layout = TemplatePreviewPngWriter.ComputeLayout(template);
-                zoneRadius = TemplatePreviewPngWriter.GetLastZoneRadius();
+                (layout, zoneRadius) = TemplatePreviewPngWriter.ComputeLayout(template);
             });
 
             Point pA = layout["Neutral-A"]; // Bronze (sides)
