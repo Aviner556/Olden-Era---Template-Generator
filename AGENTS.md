@@ -29,7 +29,7 @@ The test project uses xUnit and targets the generator/model layer without requir
 Example templates are stored in:
 
 ```text
-Olden Era - Template Editor/ExampleTemplates
+Olden Era - Template Editor/GameData/ExampleTemplates
 ```
 
 Use those examples as the primary local reference for the `.rmg.json` shape and expected naming style.
