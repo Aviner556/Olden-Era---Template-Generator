@@ -34,12 +34,12 @@
 			{ 	"weight": 100,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_1" ] },
 			{ 	"weight": 75,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2" ] },
 			{ 	"weight": 50,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_3" ] },
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2_no_biome_restriction" ] },
+			{ 	"weight": 40,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2_no_biome_restriction" ] },
 
 			{ 	"weight": 200,	"includeLists": [ "basic_content_list_building_random_hires" ] },
 
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_units_banks" ] },
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_units_banks_no_biome_restriction" ] },
+			{ 	"weight": 40,	"includeLists":	[ "basic_content_list_building_guarded_units_banks" ] },
+			{ 	"weight": 60,	"includeLists":	[ "basic_content_list_building_guarded_units_banks_no_biome_restriction" ] },
 			{ 	"weight": 100,	"includeLists": [ "basic_content_list_building_guarded_units_banks_only_biome_restriction" ] }
 		],
 		"bans": [  ]
@@ -80,12 +80,12 @@
 			{ 	"weight": 100,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_1" ] },
 			{ 	"weight": 75,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2" ] },
 			{ 	"weight": 50,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_3" ] },
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2_no_biome_restriction" ] },
+			{ 	"weight": 40,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2_no_biome_restriction" ] },
 
 			{ 	"weight": 200,	"includeLists": [ "basic_content_list_building_random_hires" ] },
 
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_units_banks" ] },
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_units_banks_no_biome_restriction" ] },
+			{ 	"weight": 40,	"includeLists":	[ "basic_content_list_building_guarded_units_banks" ] },
+			{ 	"weight": 60,	"includeLists":	[ "basic_content_list_building_guarded_units_banks_no_biome_restriction" ] },
 			{ 	"weight": 100,	"includeLists": [ "basic_content_list_building_guarded_units_banks_only_biome_restriction" ] }
 		],
 		"bans": [  ]
@@ -126,12 +126,12 @@
 			{ 	"weight": 100,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_1" ] },
 			{ 	"weight": 75,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2" ] },
 			{ 	"weight": 50,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_3" ] },
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2_no_biome_restriction" ] },
+			{ 	"weight": 40,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2_no_biome_restriction" ] },
 
 			{ 	"weight": 200,	"includeLists": [ "basic_content_list_building_random_hires" ] },
 
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_units_banks" ] },
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_units_banks_no_biome_restriction" ] },
+			{ 	"weight": 40,	"includeLists":	[ "basic_content_list_building_guarded_units_banks" ] },
+			{ 	"weight": 60,	"includeLists":	[ "basic_content_list_building_guarded_units_banks_no_biome_restriction" ] },
 			{ 	"weight": 100,	"includeLists": [ "basic_content_list_building_guarded_units_banks_only_biome_restriction" ] }
 		],
 		"bans": [  ]
@@ -172,12 +172,12 @@
 			{ 	"weight": 100,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_1" ] },
 			{ 	"weight": 75,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2" ] },
 			{ 	"weight": 50,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_3" ] },
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2_no_biome_restriction" ] },
+			{ 	"weight": 40,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2_no_biome_restriction" ] },
 
 			{ 	"weight": 1000,	"includeLists": [ "basic_content_list_building_random_hires" ] },
 
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_units_banks" ] },
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_units_banks_no_biome_restriction" ] },
+			{ 	"weight": 40,	"includeLists":	[ "basic_content_list_building_guarded_units_banks" ] },
+			{ 	"weight": 60,	"includeLists":	[ "basic_content_list_building_guarded_units_banks_no_biome_restriction" ] },
 			{ 	"weight": 100,	"includeLists": [ "basic_content_list_building_guarded_units_banks_only_biome_restriction" ] }
 		],
 		"bans": [  ]
@@ -218,12 +218,17 @@
 			{ 	"weight": 100,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_1" ] },
 			{ 	"weight": 75,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2" ] },
 			{ 	"weight": 50,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_3" ] },
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2_no_biome_restriction" ] },
+			{ 	"weight": 40,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2_no_biome_restriction" ] },
 
 			{ 	"weight": 200,	"includeLists": [ "basic_content_list_building_random_hires" ] },
 
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_units_banks" ] },
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_units_banks_no_biome_restriction" ] },
+			{ 	"weight": 40,	"includeLists":	[ "basic_content_list_building_guarded_units_banks" ] },
+			{ 	"weight": 60,	"includeLists":	[ "basic_content_list_building_guarded_units_banks_no_biome_restriction" ] },
+			{ 	"weight": 20,	"includeLists":	[ "basic_content_list_building_guarded_units_banks_2_1_2" ] },
+			{ 	"weight": 20,	"includeLists":	[ "basic_content_list_building_guarded_units_banks_2_3_4" ] },
+			{ 	"weight": 20,	"includeLists":	[ "basic_content_list_building_guarded_units_banks_2_5_6" ] },
+			{ 	"weight": 20,	"includeLists":	[ "basic_content_list_building_guarded_units_banks_2_2_7" ] },
+			{ 	"weight": 20,	"includeLists":	[ "basic_content_list_building_guarded_units_banks_2_4_5" ] },
 			{ 	"weight": 500,	"includeLists": [ "basic_content_list_building_guarded_units_banks_only_biome_restriction" ] }
 		],
 		"bans": [  ]
@@ -264,12 +269,12 @@
 			{ 	"weight": 500,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_1" ] },
 			{ 	"weight": 375,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2" ] },
 			{ 	"weight": 250,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_3" ] },
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2_no_biome_restriction" ] },
+			{ 	"weight": 40,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2_no_biome_restriction" ] },
 
 			{ 	"weight": 200,	"includeLists": [ "basic_content_list_building_random_hires" ] },
 
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_units_banks" ] },
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_units_banks_no_biome_restriction" ] },
+			{ 	"weight": 40,	"includeLists":	[ "basic_content_list_building_guarded_units_banks" ] },
+			{ 	"weight": 60,	"includeLists":	[ "basic_content_list_building_guarded_units_banks_no_biome_restriction" ] },
 			{ 	"weight": 100,	"includeLists": [ "basic_content_list_building_guarded_units_banks_only_biome_restriction" ] }
 		],
 		"bans": [  ]
@@ -310,12 +315,12 @@
 			{ 	"weight": 100,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_1" ] },
 			{ 	"weight": 75,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2" ] },
 			{ 	"weight": 50,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_3" ] },
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2_no_biome_restriction" ] },
+			{ 	"weight": 40,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2_no_biome_restriction" ] },
 
 			{ 	"weight": 200,	"includeLists": [ "basic_content_list_building_random_hires" ] },
 
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_units_banks" ] },
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_units_banks_no_biome_restriction" ] },
+			{ 	"weight": 40,	"includeLists":	[ "basic_content_list_building_guarded_units_banks" ] },
+			{ 	"weight": 60,	"includeLists":	[ "basic_content_list_building_guarded_units_banks_no_biome_restriction" ] },
 			{ 	"weight": 100,	"includeLists": [ "basic_content_list_building_guarded_units_banks_only_biome_restriction" ] }
 		],
 		"bans": [  ]
@@ -356,12 +361,12 @@
 			{ 	"weight": 100,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_1" ] },
 			{ 	"weight": 75,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2" ] },
 			{ 	"weight": 50,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_3" ] },
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2_no_biome_restriction" ] },
+			{ 	"weight": 40,	"includeLists":	[ "basic_content_list_building_guarded_resource_banks_tier_2_no_biome_restriction" ] },
 
 			{ 	"weight": 200,	"includeLists": [ "basic_content_list_building_random_hires" ] },
 
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_units_banks" ] },
-			{ 	"weight": 0,	"includeLists":	[ "basic_content_list_building_guarded_units_banks_no_biome_restriction" ] },
+			{ 	"weight": 40,	"includeLists":	[ "basic_content_list_building_guarded_units_banks" ] },
+			{ 	"weight": 60,	"includeLists":	[ "basic_content_list_building_guarded_units_banks_no_biome_restriction" ] },
 			{ 	"weight": 100,	"includeLists": [ "basic_content_list_building_guarded_units_banks_only_biome_restriction" ] }
 		],
 		"bans": [  ]
