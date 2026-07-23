@@ -75,7 +75,12 @@ namespace OldenEraTemplateEditor.Models
     public class ContentSidLimit
     {
         [JsonPropertyName("sid")]
-        public string Sid { get; set; } = string.Empty;
+        public string? Sid { get; set; }
+
+        // Group limit: caps everything drawn from these content lists instead of a
+        // single SID. Official templates use the same shape (see Jebus Cross Classic).
+        [JsonPropertyName("includeLists")]
+        public List<string>? IncludeLists { get; set; }
 
         [JsonPropertyName("maxCount")]
         public int MaxCount { get; set; }

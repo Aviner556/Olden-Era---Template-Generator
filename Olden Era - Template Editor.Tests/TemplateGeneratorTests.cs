@@ -283,11 +283,12 @@ public class TemplateGeneratorTests
         Zone spawnZone = RequiredZones(variant)
             .First(zone => zone.Name.StartsWith("Spawn-", StringComparison.Ordinal));
 
-        Assert.Equal(300000, spawnZone.GuardedContentValue);
+        // Absolute budgets fold in the 0.8 spawn size baseline; per-area densities don't.
+        Assert.Equal(240000, spawnZone.GuardedContentValue);
         Assert.Equal(3000, spawnZone.GuardedContentValuePerArea);
-        Assert.Equal(75000, spawnZone.UnguardedContentValue);
+        Assert.Equal(60000, spawnZone.UnguardedContentValue);
         Assert.Equal(600, spawnZone.UnguardedContentValuePerArea);
-        Assert.Equal(20000, spawnZone.ResourcesValue);
+        Assert.Equal(16000, spawnZone.ResourcesValue);
         Assert.Equal(150, spawnZone.ResourcesValuePerArea);
     }
 
@@ -614,10 +615,54 @@ public class TemplateGeneratorTests
 
         var zones = RequiredZones(SingleVariant(TemplateGenerator.Generate(settings)));
 
+        // Spawn zones carry a 0.8 baseline size factor, so the slider value scales it.
         Assert.All(zones.Where(zone => zone.Name.StartsWith("Spawn-", StringComparison.Ordinal)),
-            zone => Assert.Equal(2.0, zone.Size));
+            zone => Assert.Equal(1.6, zone.Size));
         Assert.All(zones.Where(zone => zone.Name.StartsWith("Neutral-", StringComparison.Ordinal)),
             zone => Assert.Equal(0.5, zone.Size));
+    }
+
+    [Fact]
+    public void Generate_LowNeutralZonesAreHarderThanPlayerSpawnZones()
+    {
+        var settings = new GeneratorSettings
+        {
+            PlayerCount = 2,
+            ZoneCfg = new ZoneConfiguration
+            {
+                NeutralZoneCastles = 1,
+                Advanced = new AdvancedSettings
+                {
+                    Enabled = true,
+                    NeutralLowCastleCount = 1,
+                }
+            },
+            Topology = MapTopology.Default
+        };
+
+        var zones = RequiredZones(SingleVariant(TemplateGenerator.Generate(settings)));
+        Zone spawn = zones.First(zone => zone.Name.StartsWith("Spawn-", StringComparison.Ordinal));
+        Zone low = zones.First(zone => zone.Name.StartsWith("Neutral-", StringComparison.Ordinal));
+
+        // Even the weakest neutral tier must be a harder fight than the player's own zone.
+        Assert.Equal(1.3, low.GuardMultiplier);
+        Assert.True(low.GuardMultiplier > spawn.GuardMultiplier);
+        Assert.True(low.MainObjects?[0].GuardValue > spawn.MainObjects?[0].GuardValue);
+    }
+
+    [Fact]
+    public void Generate_HubZoneReferencesContentCountLimits()
+    {
+        var settings = new GeneratorSettings
+        {
+            PlayerCount = 2,
+            Topology = MapTopology.HubAndSpoke
+        };
+
+        var zones = RequiredZones(SingleVariant(TemplateGenerator.Generate(settings)));
+        Zone hub = zones.First(zone => zone.Name == "Hub");
+
+        Assert.NotEmpty(hub.ContentCountLimits ?? []);
     }
 
     [Fact]

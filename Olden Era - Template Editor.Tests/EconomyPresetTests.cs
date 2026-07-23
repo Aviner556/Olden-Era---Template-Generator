@@ -306,11 +306,54 @@ public class EconomyPresetTests
         {
             foreach (var sidLimit in group.Limits ?? [])
             {
+                if (sidLimit.IncludeLists is not null) continue; // group caps have their own budget
                 int allowed = sidLimit.Sid == ContentIds.PandoraBox.Sid ? 2 : 1;
                 Assert.True(sidLimit.MaxCount <= allowed,
                     $"{sidLimit.Sid} allows {sidLimit.MaxCount} per zone under Classic.");
             }
         }
+    }
+
+    [Fact]
+    public void ContentCountLimits_AddsGroupCapsForBankCategories()
+    {
+        var abundant = ZoneContentManager.BuildAllContentCountLimits(
+            new GeneratorSettings { Economy = EconomyPreset.Abundant });
+        var classic = ZoneContentManager.BuildAllContentCountLimits(
+            new GeneratorSettings { Economy = EconomyPreset.Classic });
+
+        static ContentSidLimit GroupCap(List<ContentCountLimit> limits, string listName) =>
+            Assert.Single(limits[0].Limits ?? [],
+                l => l.IncludeLists?.Contains(listName) == true);
+
+        Assert.Equal(2, GroupCap(abundant, "basic_content_list_building_guarded_resource_banks_tier_3").MaxCount);
+        Assert.Equal(1, GroupCap(classic, "basic_content_list_building_guarded_resource_banks_tier_3").MaxCount);
+        Assert.Equal(4, GroupCap(abundant, "basic_content_list_building_guarded_units_banks").MaxCount);
+        Assert.Equal(2, GroupCap(classic, "basic_content_list_building_guarded_units_banks").MaxCount);
+        Assert.Equal(3, GroupCap(abundant, "basic_content_list_building_resource_banks_tier_1").MaxCount);
+    }
+
+    [Fact]
+    public void ContentCountLimits_GroupCapsScaleWithMapContentScaleButSidCapsStayFixed()
+    {
+        var small = ZoneContentManager.BuildAllContentCountLimits(
+            new GeneratorSettings { Economy = EconomyPreset.Abundant }, contentScale: 1.0);
+        var xl = ZoneContentManager.BuildAllContentCountLimits(
+            new GeneratorSettings { Economy = EconomyPreset.Abundant }, contentScale: 2.0);
+
+        static ContentSidLimit GroupCap(List<ContentCountLimit> limits, string listName) =>
+            Assert.Single(limits[0].Limits ?? [],
+                l => l.IncludeLists?.Contains(listName) == true);
+
+        // Bank category budgets track the bigger zones of an XL map...
+        Assert.Equal(8, GroupCap(xl, "basic_content_list_building_guarded_units_banks").MaxCount);
+        Assert.Equal(4, GroupCap(xl, "basic_content_list_building_guarded_resource_banks_tier_3").MaxCount);
+        Assert.Equal(4, GroupCap(small, "basic_content_list_building_guarded_units_banks").MaxCount);
+
+        // ...but per-SID caps stay fixed: more variety on XL, never more repeats.
+        var wiseOwlSmall = Assert.Single(small[0].Limits ?? [], l => l.Sid == ContentIds.WiseOwl.Sid);
+        var wiseOwlXl = Assert.Single(xl[0].Limits ?? [], l => l.Sid == ContentIds.WiseOwl.Sid);
+        Assert.Equal(wiseOwlSmall.MaxCount, wiseOwlXl.MaxCount);
     }
 
     [Fact]
@@ -346,7 +389,9 @@ public class EconomyPresetTests
         Zone abundantSpawn = abundant.Variants![0].Zones!.First(z => z.Name.StartsWith("Spawn-", StringComparison.Ordinal));
         Zone classicSpawn = classic.Variants![0].Zones!.First(z => z.Name.StartsWith("Spawn-", StringComparison.Ordinal));
 
-        Assert.Equal((int)(abundantSpawn.ResourcesValue!.Value * 0.55), classicSpawn.ResourcesValue!.Value);
+        // Both sides truncate independently, so allow a ±1 rounding difference.
+        int expected = (int)(abundantSpawn.ResourcesValue!.Value * 0.55);
+        Assert.InRange(classicSpawn.ResourcesValue!.Value, expected - 1, expected + 1);
         // Structure budgets are not affected by the economy preset.
         Assert.Equal(abundantSpawn.GuardedContentValue, classicSpawn.GuardedContentValue);
     }

@@ -703,6 +703,20 @@ public class ContentManagementTests
     }
 
     [Fact]
+    public void BuildAllContentCountLimits_CapsEveryKnownBuildingByDefault()
+    {
+        List<ContentCountLimit> limits = ZoneContentManager.BuildAllContentCountLimits(new GeneratorSettings());
+
+        ContentCountLimit sideLimits = Assert.Single(limits, l => l.Name == "content_limits_side");
+        // A building without an explicit hand-tuned limit falls back to the default cap.
+        ContentSidLimit alchemyLab = Assert.Single(sideLimits.Limits ?? [], l => l.Sid == ContentIds.AlchemyLab.Sid);
+        Assert.Equal(2, alchemyLab.MaxCount);
+        // Mines and loose pickups stay uncapped — their counts are planned elsewhere.
+        Assert.DoesNotContain(sideLimits.Limits ?? [], l => l.Sid == ContentIds.MineGold.Sid);
+        Assert.DoesNotContain(sideLimits.Limits ?? [], l => l.Sid == ContentIds.RandomItemCommon.Sid);
+    }
+
+    [Fact]
     public void BuildAllContentCountLimits_LiftsLimitsToMatchMandatoryContentCounts()
     {
         var settings = new GeneratorSettings();

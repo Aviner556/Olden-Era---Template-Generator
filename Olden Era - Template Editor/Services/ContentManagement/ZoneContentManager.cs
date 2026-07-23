@@ -126,6 +126,7 @@ public static class ZoneContentManager
 
         foreach (var sidLimit in limits)
         {
+            if (string.IsNullOrEmpty(sidLimit.Sid)) continue; // group limits have no SID
             if (contentSidCounts.TryGetValue(sidLimit.Sid, out int count))
             {
                 sidLimit.MaxCount = Math.Max(sidLimit.MaxCount, count);
@@ -135,9 +136,15 @@ public static class ZoneContentManager
     /// <summary>
     /// Builds the full set of contentCountLimits derived from all example templates.
     /// Counts reflect the typical maximum values observed across templates.
+    /// <paramref name="contentScale"/> is the generator's map-size content multiplier
+    /// (1.0 at the 160×160/4-zone baseline): per-SID caps stay fixed so buildings never
+    /// repeat more just because the map is bigger, but the category-wide group caps
+    /// scale with it so an XL zone's bank allowance tracks its bigger content budget.
     /// </summary>
-    public static List<ContentCountLimit> BuildAllContentCountLimits(GeneratorSettings settings)
+    public static List<ContentCountLimit> BuildAllContentCountLimits(GeneratorSettings settings, double contentScale = 1.0)
     {
+        int ScaleGroupCap(int cap) =>
+            Math.Max(1, (int)Math.Round(cap * Math.Clamp(contentScale, 0.5, 2.5), MidpointRounding.AwayFromZero));
         var sidLimits = new List<ContentSidLimit>
         {
             // ── Banned in generated zones ────────────────────────────────────
@@ -201,6 +208,29 @@ public static class ZoneContentManager
             new() { Sid = ContentIds.TheGorge.Sid,            MaxCount = 1 },
         };
 
+        // Every other known building SID gets a conservative default cap so no single
+        // structure can flood a zone. Only genuinely repeatable content is exempt:
+        // mines (their counts are planned by the economy/mandatory content), loose
+        // pickups (items, scrolls), and generator-placed infrastructure.
+        var exemptFromDefaultCap = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ContentIds.MineWood.Sid, ContentIds.MineOre.Sid, ContentIds.MineGold.Sid,
+            ContentIds.MineCrystals.Sid, ContentIds.MineGemstones.Sid, ContentIds.MineMercury.Sid,
+            ContentIds.RandomItemCommon.Sid, ContentIds.RandomItemRare.Sid,
+            ContentIds.RandomItemEpic.Sid, ContentIds.RandomItemLegendary.Sid,
+            ContentIds.ScrollBox.Sid, ContentIds.EnchantedScrollBox.Sid, ContentIds.MythicScrollBox.Sid,
+            ContentIds.RemoteFoothold.Sid, ContentIds.TownGate.Sid,
+        };
+        var explicitlyLimited = sidLimits
+            .Select(l => l.Sid)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var mapping in ContentIds.GetAll())
+        {
+            if (explicitlyLimited.Contains(mapping.Sid) || exemptFromDefaultCap.Contains(mapping.Sid))
+                continue;
+            sidLimits.Add(new ContentSidLimit { Sid = mapping.Sid, MaxCount = 2 });
+        }
+
         // Sparse/Classic: buildings must not repeat inside a single zone. The limits are
         // per-zone, so per-player symmetry across the map is unaffected. Pandora boxes are
         // loot rather than a building and keep a small allowance; 0-caps (bans) stay 0.
@@ -213,6 +243,57 @@ public static class ZoneContentManager
                     limit.MaxCount = limit.Sid == ContentIds.PandoraBox.Sid ? 2 : 1;
             }
         }
+
+        // Category-wide caps: per-SID limits alone can't stop the "fight creatures,
+        // get loot" banks from dominating a zone, because there are ~30 distinct bank
+        // SIDs and each one is individually legal. These group limits cap the whole
+        // category per zone via includeLists — the same schema the official templates
+        // use. Added after the economy pass on purpose: these ARE the anti-spam knob,
+        // so they keep their own per-preset values instead of collapsing to 1.
+        bool tightEconomy = settings.Economy != EconomyPreset.Abundant;
+        sidLimits.Add(new ContentSidLimit
+        {
+            IncludeLists =
+            [
+                "basic_content_list_building_resource_banks_tier_1",
+                "basic_content_list_building_resource_banks_tier_2",
+            ],
+            MaxCount = ScaleGroupCap(tightEconomy ? 2 : 3)
+        });
+        sidLimits.Add(new ContentSidLimit
+        {
+            IncludeLists = ["basic_content_list_building_guarded_resource_banks_tier_1"],
+            MaxCount = ScaleGroupCap(tightEconomy ? 2 : 3)
+        });
+        sidLimits.Add(new ContentSidLimit
+        {
+            IncludeLists =
+            [
+                "basic_content_list_building_guarded_resource_banks_tier_2",
+                "basic_content_list_building_guarded_resource_banks_tier_2_no_biome_restriction",
+            ],
+            MaxCount = ScaleGroupCap(tightEconomy ? 2 : 3)
+        });
+        sidLimits.Add(new ContentSidLimit
+        {
+            IncludeLists = ["basic_content_list_building_guarded_resource_banks_tier_3"],
+            MaxCount = ScaleGroupCap(tightEconomy ? 1 : 2)
+        });
+        sidLimits.Add(new ContentSidLimit
+        {
+            IncludeLists =
+            [
+                "basic_content_list_building_guarded_units_banks",
+                "basic_content_list_building_guarded_units_banks_no_biome_restriction",
+                "basic_content_list_building_guarded_units_banks_only_biome_restriction",
+            ],
+            MaxCount = ScaleGroupCap(tightEconomy ? 2 : 4)
+        });
+        sidLimits.Add(new ContentSidLimit
+        {
+            IncludeLists = ["basic_content_list_basic_storage"],
+            MaxCount = ScaleGroupCap(tightEconomy ? 2 : 3)
+        });
 
         // If mandatory content contains a SID more times than the default limit,
         // lift that limit so the generated template can legally place all configured items.
@@ -227,7 +308,12 @@ public static class ZoneContentManager
         // Each entry gets its own copy of the limits — sharing one list instance
         // would make a later mutation of one entry silently affect all of them.
         List<ContentSidLimit> CloneSidLimits() =>
-            sidLimits.Select(l => new ContentSidLimit { Sid = l.Sid, MaxCount = l.MaxCount }).ToList();
+            sidLimits.Select(l => new ContentSidLimit
+            {
+                Sid = l.Sid,
+                IncludeLists = l.IncludeLists?.ToList(),
+                MaxCount = l.MaxCount
+            }).ToList();
 
         limits.Add(new ContentCountLimit { Name = "content_limits_side", Limits = CloneSidLimits() });
         limits.Add(new ContentCountLimit { Name = "content_limits_side_0_0", PlayerMin = 0, PlayerMax = 0, Limits = CloneSidLimits() });

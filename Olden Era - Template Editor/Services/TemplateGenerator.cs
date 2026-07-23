@@ -17,6 +17,10 @@ namespace Olden_Era___Template_Editor.Services
         // the extra-connection loop in BuildVariantHubAndSpoke dead code (MED fix).
         private const int ConnectionsPerZone = 5;
         private const double DefaultGuardRandomization = 0.05;
+        // Player spawn zones carry a lower size weight than neutral zones, so the
+        // engine carves them smaller and the map's space goes to contested ground.
+        // The PlayerZoneSize slider still scales relative to this baseline.
+        private const double SpawnZoneSizeFactor = 0.8;
         private const string SpawnLayoutName = "zone_layout_spawns";
         private const string SideLayoutName = "zone_layout_sides";
         private const string TreasureLayoutName = "zone_layout_treasure_zone";
@@ -87,7 +91,7 @@ namespace Olden_Era___Template_Editor.Services
                 Variants = [BuildVariant(settings, playerLetters, neutralZones, tuning, holdCityNeutralLetter, useCityHold && settings.Topology == MapTopology.HubAndSpoke)],
                 ZoneLayouts = BuildZoneLayouts(settings.Economy),
                 MandatoryContent = BuildAllMandatoryContent(playerLetters, neutralZones, settings, minePlan),
-                ContentCountLimits = ZoneContentManager.BuildAllContentCountLimits(settings),
+                ContentCountLimits = ZoneContentManager.BuildAllContentCountLimits(settings, tuning.ContentScale),
                 ContentPools = [],
                 ContentLists = []
             };
@@ -610,7 +614,7 @@ namespace Olden_Era___Template_Editor.Services
 
         /// <summary>
         /// Sparse/Classic harden the neutral-zone guard multipliers by 25% across the board
-        /// (Low 1.1→1.375, Medium 1.4→1.75, High 1.8→2.25, Hub 1.5→1.875), so guards inside
+        /// (Low 1.3→1.625, Medium 1.4→1.75, High 1.8→2.25, Hub 1.5→1.875), so guards inside
         /// every tier skew stronger while the engine keeps matching guard strength to the
         /// value of the guarded content. Player spawn zones are left untouched.
         /// </summary>
@@ -2414,6 +2418,9 @@ namespace Olden_Era___Template_Editor.Services
             UnguardedContentPool = [.. FilterPoolsForQuality(T3UnguardedPools, NeutralZoneQuality.Medium, tuning.Economy)],
             ResourcesContentPool = [.. GeneralResourcesMedium],
             MandatoryContent = hubContentGroupName != null ? [hubContentGroupName] : [],
+            // The hub uses the same per-SID caps as every outer zone; without this the
+            // hub was the one zone where any building could repeat without limit.
+            ContentCountLimits = BuildSideContentLimits(),
             GuardedContentValue = ScaleStructureValue(300000 * contentScale, tuning),
             GuardedContentValuePerArea = ScaleStructureValue(2400 * Math.Sqrt(tuning.ContentScale), tuning),
             UnguardedContentValue = ScaleStructureValue(50000 * contentScale, tuning),
@@ -2921,7 +2928,8 @@ namespace Olden_Era___Template_Editor.Services
             // MED fix: scale the absolute content budget by this zone's own size multiplier
             // so a larger player zone receives proportionally more content. Per-area
             // densities keep using the global baseline so density stays consistent.
-            double contentScale = EffectiveContentScale(tuning, zoneSize);
+            double effectiveSize = zoneSize * SpawnZoneSizeFactor;
+            double contentScale = EffectiveContentScale(tuning, effectiveSize);
 
             // Index 0 = Spawn (player town), indices 1..castleCount-1 = extra cities.
             var mainObjects = new List<MainObject>
@@ -2962,7 +2970,7 @@ namespace Olden_Era___Template_Editor.Services
             return new Zone
             {
                 Name = $"Spawn-{letter}",
-                Size = NormalizeZoneSize(zoneSize),
+                Size = NormalizeZoneSize(effectiveSize),
                 Layout = SpawnLayoutName,
                 GuardCutoffValue = 1500,
                 GuardRandomization = tuning.GuardRandomization,
@@ -3184,10 +3192,12 @@ namespace Olden_Era___Template_Editor.Services
 
         private static NeutralZoneProfile GetNeutralZoneProfile(NeutralZoneQuality quality) => quality switch
         {
-            // Low — t2 pools, zone_layout_sides, guard mult ~1.1, poor resources
+            // Low — t2 pools, zone_layout_sides, guard mult ~1.3, poor resources.
+            // Must stay clearly above the player-spawn multiplier (1.0): even the weakest
+            // neutral zone is contested ground, so pushing out of the spawn is a real fight.
             NeutralZoneQuality.Low => new NeutralZoneProfile(
                 SideLayoutName,
-                1.1,
+                1.3,
                 T2GuardedPools,
                 T2UnguardedPools,
                 GeneralResourcesPoor,
@@ -3197,8 +3207,8 @@ namespace Olden_Era___Template_Editor.Services
                 200,
                 30000,
                 240,
+                8000,
                 4000,
-                2000,
                 "poor_buildings_construction",
                 "poor_buildings_construction"),
             // High — t4+t5 pools mixed, zone_layout_treasures, guard mult ~1.8, rich resources
@@ -3378,14 +3388,6 @@ namespace Olden_Era___Template_Editor.Services
         }
 
         // ── Content limit helpers ────────────────────────────────────────────────
-
-        private static List<string> BuildCenterContentLimits(int playerCount)
-        {
-            // JCC has limits for each player-count variant from 1..6.
-            return Enumerable.Range(1, playerCount)
-                .Select(n => $"content_limits_center_{n}")
-                .ToList();
-        }
 
         private static List<string> BuildSideContentLimits()
         {
