@@ -251,7 +251,8 @@
 			{ "sid": "quixs_path",				"weight": 100	},
 			{ "sid": "pile_of_books",			"weight": 100	},
 			{ "sid": "mysterious_stone",		"weight": 100	},
-			{ "sid": "crystal_trail",			"weight": 25	}
+			{ "sid": "crystal_trail",			"weight": 25	},
+			{ "sid": "huntsmans_camp",			"weight": 100	}
 		]
 	},
 

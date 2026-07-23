@@ -39,6 +39,10 @@ A small Windows desktop tool that generates `.rmg.json` random map templates for
 - Set **castles per player zone** and **castles per neutral zone**
 - Configure **resource spawn rate**, **structure density**, **neutral stack strength**, and **border guard strength**
 - **Match player castle factions** — player zones receive a faction-locked castle to match their chosen faction
+- **Economy preset** — controls how generous the map economy is (changing it resets all zone content tabs to the preset's defaults):
+  - **Sparse** — lean, contested economy: start zones get wood, ore and one random rare mine; gold and the remaining rare mines sit in neutral zones behind hard guards
+  - **Classic** *(default)* — start zones get wood, ore, two random rare mines and one heavily guarded gold mine; neutral tiers each have a distinct role and hold the rest of the rare and gold economy behind strong guards
+  - **Abundant** — legacy behavior: every zone tier carries a nearly full mine set and repeats every building category
 
 #### Advanced Settings
 
@@ -142,3 +146,48 @@ Issues and pull requests are welcome. Keep in mind this is a hobby project — r
 
 This project is not affiliated with or endorsed by the developers of Heroes of Might and Magic: Olden Era.  
 Use generated templates at your own risk.
+
+---
+
+## 📋 Local Work Log (do not include in PRs)
+
+> Internal section — tracks the state of our work against the upstream repository. Last updated: 2026-07-23
+
+### What this folder is
+
+A fork clone at version **0.8.3** containing our fixes, on top of upstream [KhanDevelopsGames/Olden-Era---Template-Generator](https://github.com/KhanDevelopsGames/Olden-Era---Template-Generator), which is at version **0.8.0**.
+
+### What was done (2026-07-23)
+
+- ✅ Verified everything works: clean build with no warnings, all **144** tests pass
+- ✅ Consolidated all local work into a single commit on local `main` (not pushed): the new **Economy presets** feature (Sparse/Classic/Abundant, `EconomyDistributor`, `EconomyPresetTests`) plus the full content of open PRs #54–#59 — containment of each PR branch was verified via `git merge-tree` simulation
+- ⏳ The Economy presets work has **no branch/PR of its own yet** — needs to be split out like the others when ready to submit
+
+### What was done (2026-07-21)
+
+- ✅ Verified everything works: clean build, all 121 tests pass, the app launches correctly
+- ✅ Created a fork under the **Aviner556** account, cloned at `S:\Projects\Olden-Era---Template-Generator`
+- ✅ Split all our changes into 6 self-contained branches (each builds and passes tests on its own), pushed them to the fork, and opened PRs against upstream:
+
+| PR | Branch | Contents |
+|---|---|---|
+| [#54](https://github.com/KhanDevelopsGames/Olden-Era---Template-Generator/pull/54) | `data/rebalance-random-pools` | Content pool rebalance: enable guarded banks, new unit-bank variants, per-tier weight tuning |
+| [#55](https://github.com/KhanDevelopsGames/Olden-Era---Template-Generator/pull/55) | `fix/generator-connectivity-and-guards` | Generator: connectivity guarantee, Random.Shared, divide-by-zero guard, tier-aware portal guards |
+| [#56](https://github.com/KhanDevelopsGames/Olden-Era---Template-Generator/pull/56) | `refactor/preview-layout-tuple` | Preview renderer: remove ThreadStatic, tuple return, deduplicate relaxation loops |
+| [#57](https://github.com/KhanDevelopsGames/Olden-Era---Template-Generator/pull/57) | `fix/ui-robustness` | UI: async preview, SHA-256 update verification, unsaved-changes prompt, consolidate ~30 handlers |
+| [#58](https://github.com/KhanDevelopsGames/Olden-Era---Template-Generator/pull/58) | `fix/content-management` | Aliasing and rule-loading fixes in the content-management layer + new `ContentManagementTests.cs` (62 tests) |
+| [#59](https://github.com/KhanDevelopsGames/Olden-Era---Template-Generator/pull/59) | `chore/cleanup-ci-docs` | Fix AGENTS.md path, bump CI actions to v4, remove stray empty root MainWindow.xaml |
+
+- ❌ **Deliberately not submitted:** the version bump (0.8.3 locally) in the csproj (that's the maintainer's call)
+
+### Follow-ups
+
+- Watch the PRs for maintainer feedback
+- **#55 and #56 both touch `TemplateGeneratorTests.cs`** — once one is merged, the other will need a small rebase
+- To amend a PR: edit the matching branch in `S:\Projects\Olden-Era---Template-Generator`, build, test, and push — the PR updates automatically
+
+### Technical lessons
+
+- Cloning this repo requires `git -c core.longpaths=true` (paths too long for Windows)
+- `Copy-Item` preserves the source timestamp → MSBuild may skip recompiling a copied file; refresh `LastWriteTime` after copying
+- `!` commands run through bash — backslash paths must be quoted, or use forward slashes

@@ -94,6 +94,9 @@ namespace Olden_Era___Template_Editor.Models
         public string BannedItems { get; set; } = "";
         public string BannedMagics { get; set; } = "";
         public string ValueOverridesText { get; set; } = "";
+        // Abundant preserves the pre-preset behavior, so settings built without the UI
+        // (tests, older callers) generate exactly what they did before this option existed.
+        public EconomyPreset Economy { get; set; } = EconomyPreset.Abundant;
         public System.Collections.Generic.List<OldenEraTemplateEditor.Models.BonusEntry> Bonuses { get; set; } = new List<OldenEraTemplateEditor.Models.BonusEntry>();
         public ZoneContent ZoneContent { get; set; } = new ZoneContent();
         public GameEndConditions GameEndConditions { get; set; } = new GameEndConditions();
@@ -106,5 +109,20 @@ namespace Olden_Era___Template_Editor.Models
         Low,
         Medium,
         High
+    }
+
+    /// <summary>
+    /// Controls how generous the map economy is.
+    /// Abundant reproduces the legacy behavior: every zone tier carries a full mine set
+    /// and every building category repeats in every tier.
+    /// Classic/Sparse make rare mines and gold contested: start zones get wood+ore plus a
+    /// couple of random rares, gold is capped map-wide and heavily guarded, and each zone
+    /// tier keeps a distinct building identity instead of duplicating the previous tier.
+    /// </summary>
+    public enum EconomyPreset
+    {
+        Sparse,
+        Classic,
+        Abundant
     }
 }

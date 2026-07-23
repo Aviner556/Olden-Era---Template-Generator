@@ -143,7 +143,7 @@ namespace Olden_Era___Template_Editor
             {
                 Variants = [new Variant { Zones = _zones, Connections = _connections }]
             };
-            var rawPositions = TemplatePreviewPngWriter.ComputeLayout(miniTemplate, _topology);
+            var (rawPositions, _) = TemplatePreviewPngWriter.ComputeLayout(miniTemplate, _topology);
 
             // The PNG writer computes positions in a 700×700 coordinate space.
             // Scale them to the current canvas size.

@@ -12,8 +12,10 @@ namespace Olden_Era___Template_Editor.Services
     /// </summary>
     public static class TemplateGenerator
     {
-        // Each player zone gets 5 guard connections to the center (same as JCC).
-        private const int ConnectionsPerZone = 1;
+        // Each outer zone gets 5 guarded Direct connections to the Hub (same multi-entrance
+        // pattern as Jebus Cross Classic). Restored from the erroneous value of 1, which made
+        // the extra-connection loop in BuildVariantHubAndSpoke dead code (MED fix).
+        private const int ConnectionsPerZone = 5;
         private const double DefaultGuardRandomization = 0.05;
         private const string SpawnLayoutName = "zone_layout_spawns";
         private const string SideLayoutName = "zone_layout_sides";
@@ -53,13 +55,23 @@ namespace Olden_Era___Template_Editor.Services
             int totalZones = settings.PlayerCount + neutralCount;
             var tuning = new GenerationTuning(
                 ComputeContentScale(settings.MapSize, totalZones),
-                settings.ZoneCfg.ResourceDensityPercent / 200.0,
+                settings.ZoneCfg.ResourceDensityPercent / 200.0 * EconomyResourceFactor(settings.Economy),
                 settings.ZoneCfg.StructureDensityPercent / 100.0,
                 settings.ZoneCfg.NeutralStackStrengthPercent / 100.0,
                 settings.ZoneCfg.BorderGuardStrengthPercent / 100.0,
-                EffectiveGuardRandomization(settings));
+                EffectiveGuardRandomization(settings),
+                settings.Economy);
 
             string effectiveVictoryCondition = settings.GameEndConditions.VictoryCondition;
+
+            // Sparse/Classic: plan the map-wide mine distribution — random rare mines per
+            // start zone, the tiered rare-mine ladder across the neutral zones, and capped,
+            // contested gold. Abundant returns an empty plan (legacy defaults).
+            var minePlan = EconomyDistributor.Plan(
+                settings.Economy,
+                playerLetters,
+                [.. neutralZones.Select(z => (z.Letter, z.Quality))],
+                Random.Shared);
 
             var template = new RmgTemplate
             {
@@ -70,11 +82,11 @@ namespace Olden_Era___Template_Editor.Services
                 SizeX = settings.MapSize,
                 SizeZ = settings.MapSize,
                 GameRules = BuildGameRules(settings, effectiveVictoryCondition),
-                ValueOverrides = BuildValueOverrides(settings.ValueOverridesText),
+                ValueOverrides = BuildValueOverrides(settings, minePlan.BoostedGuardSids),
                 GlobalBans = BuildGlobalBans(settings.BannedItems, settings.BannedMagics),
                 Variants = [BuildVariant(settings, playerLetters, neutralZones, tuning, holdCityNeutralLetter, useCityHold && settings.Topology == MapTopology.HubAndSpoke)],
-                ZoneLayouts = BuildZoneLayouts(),
-                MandatoryContent = BuildAllMandatoryContent(playerLetters, neutralZones, settings),
+                ZoneLayouts = BuildZoneLayouts(settings.Economy),
+                MandatoryContent = BuildAllMandatoryContent(playerLetters, neutralZones, settings, minePlan),
                 ContentCountLimits = ZoneContentManager.BuildAllContentCountLimits(settings),
                 ContentPools = [],
                 ContentLists = []
@@ -364,22 +376,43 @@ namespace Olden_Era___Template_Editor.Services
         /// <summary>
         /// Parses newline-separated "sid=guardValue" lines into a ValueOverride list.
         /// Lines that are blank or unparseable are silently skipped.
+        /// Under the Sparse/Classic economy presets a map-wide gold-mine guard override is
+        /// appended so every gold mine is protected by a serious fight, along with overrides
+        /// for rare mines the distributor demoted into a weaker tier than intended; an
+        /// explicit line in the user's text always wins.
         /// </summary>
-        private static List<ValueOverride>? BuildValueOverrides(string raw)
+        private static List<ValueOverride>? BuildValueOverrides(GeneratorSettings settings, IReadOnlyList<string> boostedGuardSids)
         {
-            if (string.IsNullOrWhiteSpace(raw)) return null;
             var list = new List<ValueOverride>();
-            foreach (var line in raw.Split('\n'))
+            string raw = settings.ValueOverridesText;
+            if (!string.IsNullOrWhiteSpace(raw))
             {
-                var trimmed = line.Trim();
-                if (string.IsNullOrEmpty(trimmed)) continue;
-                var eq = trimmed.IndexOf('=');
-                if (eq <= 0) continue;
-                var sid = trimmed[..eq].Trim();
-                if (string.IsNullOrEmpty(sid)) continue;
-                if (!int.TryParse(trimmed[(eq + 1)..].Trim(), out int gv)) continue;
-                list.Add(new ValueOverride { Sid = sid, Variant = -1, GuardValue = gv });
+                foreach (var line in raw.Split('\n'))
+                {
+                    var trimmed = line.Trim();
+                    if (string.IsNullOrEmpty(trimmed)) continue;
+                    var eq = trimmed.IndexOf('=');
+                    if (eq <= 0) continue;
+                    var sid = trimmed[..eq].Trim();
+                    if (string.IsNullOrEmpty(sid)) continue;
+                    if (!int.TryParse(trimmed[(eq + 1)..].Trim(), out int gv)) continue;
+                    list.Add(new ValueOverride { Sid = sid, Variant = -1, GuardValue = gv });
+                }
             }
+
+            if (settings.Economy != EconomyPreset.Abundant)
+            {
+                void AddUnlessUserOverride(string sid, int guardValue)
+                {
+                    if (!list.Any(o => string.Equals(o.Sid, sid, StringComparison.OrdinalIgnoreCase)))
+                        list.Add(new ValueOverride { Sid = sid, Variant = -1, GuardValue = guardValue });
+                }
+
+                AddUnlessUserOverride(ContentIds.MineGold.Sid, EconomyDistributor.GoldMineGuardValue);
+                foreach (var sid in boostedGuardSids)
+                    AddUnlessUserOverride(sid, EconomyDistributor.DemotedRareMineGuardValue);
+            }
+
             return list.Count > 0 ? list : null;
         }
 
@@ -479,7 +512,21 @@ namespace Olden_Era___Template_Editor.Services
             double StructureDensityMultiplier,
             double NeutralStackStrengthMultiplier,
             double BorderGuardStrengthMultiplier,
-            double GuardRandomization);
+            double GuardRandomization,
+            EconomyPreset Economy);
+
+        /// <summary>
+        /// Loose-resource budget factor per economy preset, folded into the resource density
+        /// multiplier. Sparse/Classic tighten resource piles on top of the mandatory-mine cuts;
+        /// combined with the pickup clustering in <see cref="BuildZoneLayouts"/> this roughly
+        /// halves the number of collection stops compared to Abundant.
+        /// </summary>
+        private static double EconomyResourceFactor(EconomyPreset economy) => economy switch
+        {
+            EconomyPreset.Sparse  => 0.35,
+            EconomyPreset.Classic => 0.55,
+            _                     => 1.0,
+        };
 
         private static int ScaleValue(double value, double multiplier) =>
             Math.Max(0, (int)(value * multiplier));
@@ -514,18 +561,31 @@ namespace Olden_Era___Template_Editor.Services
             bool aIsPlayer = playerLetters.Contains(letterA);
             bool bIsPlayer = playerLetters.Contains(letterB);
 
-            if (aIsPlayer && bIsPlayer)
-                return ScaleBorderGuardValue(30000, tuning);
+            // Sparse/Classic raise every border to a serious fight: the guard grows with the
+            // quality of the zone it protects (weak zones ≈ a tier-5 stack, medium ≈ tier 6,
+            // high ≈ tier 7), so pushing deeper is always harder. Abundant keeps the legacy
+            // values. The Border/portal strength slider multiplies both baselines.
+            int playerBorderBase = tuning.Economy == EconomyPreset.Abundant ? 30000 : 40000;
 
-            static int QualityGuardBase(NeutralZoneQuality quality) => quality switch
-            {
-                NeutralZoneQuality.Low    => 15000,
-                NeutralZoneQuality.High   => 25000,
-                _                         => 20000, // Medium
-            };
+            if (aIsPlayer && bIsPlayer)
+                return ScaleBorderGuardValue(playerBorderBase, tuning);
+
+            int QualityGuardBase(NeutralZoneQuality quality) => tuning.Economy == EconomyPreset.Abundant
+                ? quality switch
+                {
+                    NeutralZoneQuality.Low    => 15000,
+                    NeutralZoneQuality.High   => 25000,
+                    _                         => 20000, // Medium
+                }
+                : quality switch
+                {
+                    NeutralZoneQuality.Low    => 25000,
+                    NeutralZoneQuality.High   => 50000,
+                    _                         => 35000, // Medium
+                };
 
             if (neutralByLetter == null)
-                return ScaleBorderGuardValue(30000, tuning);
+                return ScaleBorderGuardValue(playerBorderBase, tuning);
 
             if (!aIsPlayer && !bIsPlayer)
             {
@@ -548,6 +608,17 @@ namespace Olden_Era___Template_Editor.Services
         private static double ScaleGuardMultiplier(double value, GenerationTuning tuning) =>
             Math.Round(value * tuning.NeutralStackStrengthMultiplier, 3, MidpointRounding.AwayFromZero);
 
+        /// <summary>
+        /// Sparse/Classic harden the neutral-zone guard multipliers by 25% across the board
+        /// (Low 1.1→1.375, Medium 1.4→1.75, High 1.8→2.25, Hub 1.5→1.875), so guards inside
+        /// every tier skew stronger while the engine keeps matching guard strength to the
+        /// value of the guarded content. Player spawn zones are left untouched.
+        /// </summary>
+        private static double EconomyGuardMultiplier(double value, GenerationTuning tuning) =>
+            tuning.Economy == EconomyPreset.Abundant
+                ? value
+                : Math.Round(value * 1.25, 3, MidpointRounding.AwayFromZero);
+
         private static double EffectiveGuardRandomization(GeneratorSettings settings)
         {
             if (!settings.ZoneCfg.Advanced.Enabled)
@@ -563,9 +634,12 @@ namespace Olden_Era___Template_Editor.Services
         // ── Content scale ────────────────────────────────────────────────────────
 
         /// <summary>
-        /// Returns a multiplier for content values based on how large each zone is.
-        /// Reference baseline: 160×160 map with 4 zones (6400 tiles/zone → scale 1.0).
-        /// Uses sqrt so the curve is gentle; clamped to [0.5, 2.5].
+        /// Returns the baseline content multiplier for an average-sized zone, based on the
+        /// map's average area per zone. Reference baseline: 160×160 map with 4 zones
+        /// (6400 tiles/zone → scale 1.0). Uses sqrt so the curve is gentle; clamped to [0.5, 2.5].
+        /// Per-zone size multipliers (PlayerZoneSize / NeutralZoneSize / HubZoneSize) are folded
+        /// in later via <see cref="EffectiveContentScale"/> so larger zones get proportionally
+        /// more content and smaller zones less.
         /// </summary>
         private static double ComputeContentScale(int mapSize, int totalZones)
         {
@@ -573,6 +647,16 @@ namespace Olden_Era___Template_Editor.Services
             double zoneArea = (double)mapSize * mapSize / Math.Max(1, totalZones);
             return Math.Clamp(Math.Sqrt(zoneArea / referenceArea), 0.5, 2.5);
         }
+
+        /// <summary>
+        /// Folds a single zone's size multiplier into the global baseline content scale (MED fix).
+        /// The baseline assumes every zone is the average size; this adjusts each zone so a zone
+        /// twice the average size receives roughly twice the content budget and vice-versa.
+        /// A zone of normalized size 1.0 reproduces the previous (uniform) behaviour exactly.
+        /// Clamped to the same [0.5, 2.5] band as the baseline to keep extremes in check.
+        /// </summary>
+        private static double EffectiveContentScale(GenerationTuning tuning, double zoneSize) =>
+            Math.Clamp(tuning.ContentScale * NormalizeZoneSize(zoneSize), 0.5, 2.5);
 
         private static double NormalizeZoneSize(double zoneSize)
         {
@@ -602,38 +686,14 @@ namespace Olden_Era___Template_Editor.Services
         {
             var neutralLetters = neutralZones.Select(zone => zone.Letter).ToList();
 
-            {
-                int honoredSeparation = settings.MinNeutralZonesBetweenPlayers > 0
-                    && CanHonorNeutralSeparation(settings, neutralLetters.Count)
-                        ? settings.MinNeutralZonesBetweenPlayers
-                        : 0;
+            int honoredSeparation = settings.MinNeutralZonesBetweenPlayers > 0
+                && CanHonorNeutralSeparation(settings, neutralLetters.Count)
+                    ? settings.MinNeutralZonesBetweenPlayers
+                    : 0;
 
-                return isRing
-                    ? BuildBalancedRingLetters(playerLetters, neutralZones, honoredSeparation)
-                    : BuildBalancedChainLetters(playerLetters, neutralZones, honoredSeparation);
-            }
-            /* // Comenting out unreachable code to suppress warnings.
-            int min = settings.MinNeutralZonesBetweenPlayers;
-            if (min <= 0 || settings.RandomPortals || !CanHonorNeutralSeparation(settings, neutralLetters.Count))
-                return playerLetters.Concat(neutralLetters).ToList();
-
-            var ordered = new List<string>();
-            var remainingNeutrals = new Queue<string>(neutralLetters);
-
-            for (int i = 0; i < playerLetters.Count; i++)
-            {
-                ordered.Add(playerLetters[i]);
-                bool needsSeparatorAfterPlayer = isRing || i < playerLetters.Count - 1;
-                if (!needsSeparatorAfterPlayer) continue;
-
-                for (int j = 0; j < min && remainingNeutrals.Count > 0; j++)
-                    ordered.Add(remainingNeutrals.Dequeue());
-            }
-
-            while (remainingNeutrals.Count > 0)
-                ordered.Add(remainingNeutrals.Dequeue());
-
-            return ordered.Count > 0 ? ordered : playerLetters.Concat(neutralLetters).ToList();*/
+            return isRing
+                ? BuildBalancedRingLetters(playerLetters, neutralZones, honoredSeparation)
+                : BuildBalancedChainLetters(playerLetters, neutralZones, honoredSeparation);
         }
 
         private static List<string> BuildBalancedRingLetters(
@@ -911,7 +971,9 @@ namespace Olden_Era___Template_Editor.Services
 
             // Randomize the chain order, but use the same permutation for both players
             // so each cluster has an identical slot structure (mirrored layout).
-            var rng = new Random();
+            // Use the process-wide shared RNG: independent `new Random()` instances seeded
+            // from the clock can collide and produce correlated/repeating layouts (H1).
+            var rng = Random.Shared;
 
             // Order each player's neutrals ascending by quality so the chain reads:
             // player → low → medium → high  (mirrors the ordering used in non-tournament layouts).
@@ -1000,7 +1062,7 @@ namespace Olden_Era___Template_Editor.Services
                 {
                     var clusterLetters = new List<string> { playerLetters[p] };
                     clusterLetters.AddRange(neutralsForPlayer[p].Select(n => n.Letter));
-                    connections.AddRange(BuildRandomPortalConnections(playerLetters, clusterLetters, tuning, settings.MaxPortalConnections));
+                    connections.AddRange(BuildRandomPortalConnections(playerLetters, clusterLetters, tuning, settings.MaxPortalConnections, neutralByLetter));
                 }
             }
 
@@ -1548,9 +1610,11 @@ namespace Olden_Era___Template_Editor.Services
             var connections = new List<Connection>();
             connections.AddRange(BuildRingConnections(playerLetters, orderedLetters, tuning, isolate, neutralByLetter));
             if (settings.RandomPortals)
-                connections.AddRange(BuildRandomPortalConnections(playerLetters, orderedLetters, tuning, settings.MaxPortalConnections));
+                connections.AddRange(BuildRandomPortalConnections(playerLetters, orderedLetters, tuning, settings.MaxPortalConnections, neutralByLetter));
 
             if (isolate) EnsurePlayerZonesConnected(playerLetters, zones, connections, tuning);
+            // H2: guarantee a single connected graph for every topology, not just Random/Balanced.
+            EnsureConnectedNoPositions(playerLetters, zones, connections, tuning, neutralByLetter);
             return MakeVariant(playerLetters, orderedLetters[0], outerCount, zones, connections);
         }
 
@@ -1558,7 +1622,8 @@ namespace Olden_Era___Template_Editor.Services
 
         private static Variant BuildVariantRandom(GeneratorSettings settings, List<string> playerLetters, List<NeutralZonePlan> neutralZones, GenerationTuning tuning, string? holdCityNeutralLetter = null)
         {
-            var rng = new Random();
+            // Shared RNG avoids clock-seed collisions between successive generations (H1).
+            var rng = Random.Shared;
             var neutralByLetter = neutralZones.ToDictionary(zone => zone.Letter);
             var neutralLetters = neutralZones.Select(zone => zone.Letter).ToList();
             // Shuffle zones so player/neutral order is fully random.
@@ -1619,10 +1684,10 @@ namespace Olden_Era___Template_Editor.Services
             }
 
             if (settings.RandomPortals)
-                connections.AddRange(BuildRandomPortalConnections(playerLetters, allLetters, tuning, settings.MaxPortalConnections));
+                connections.AddRange(BuildRandomPortalConnections(playerLetters, allLetters, tuning, settings.MaxPortalConnections, neutralByLetter));
 
             if (isolate) EnsurePlayerZonesConnected(playerLetters, zones, connections, tuning);
-            EnsureFullConnectivity(playerLetters, allLetters, pos, zones, connections, tuning, neutralByLetter: null);
+            EnsureFullConnectivity(playerLetters, allLetters, pos, zones, connections, tuning, neutralByLetter);
             return MakeVariant(playerLetters, allLetters[0], count, zones, connections);
         }
 
@@ -1792,7 +1857,7 @@ namespace Olden_Era___Template_Editor.Services
             }
 
             if (settings.RandomPortals)
-                connections.AddRange(BuildRandomPortalConnections(playerLetters, allLetters, tuning, settings.MaxPortalConnections));
+                connections.AddRange(BuildRandomPortalConnections(playerLetters, allLetters, tuning, settings.MaxPortalConnections, neutralByLetter));
 
             if (isolate) EnsurePlayerZonesConnected(playerLetters, zones, connections, tuning);
             EnsureFullConnectivity(playerLetters, allLetters, pos, zones, connections, tuning, neutralByLetter);
@@ -2094,8 +2159,11 @@ namespace Olden_Era___Template_Editor.Services
             }
 
             if (settings.RandomPortals)
-                connections.AddRange(BuildRandomPortalConnections(playerLetters, outerLetters, tuning, settings.MaxPortalConnections));
+                connections.AddRange(BuildRandomPortalConnections(playerLetters, outerLetters, tuning, settings.MaxPortalConnections, neutralByLetter));
 
+            // H2: hub topology is connected by construction (every spoke reaches the hub),
+            // but run the failsafe so any future change cannot emit a disconnected graph.
+            EnsureConnectedNoPositions(playerLetters, zones, connections, tuning, neutralByLetter);
             return MakeVariant(playerLetters, outerLetters[0], outerLetters.Count + 1, zones, connections);
         }
 
@@ -2158,9 +2226,11 @@ namespace Olden_Era___Template_Editor.Services
             }
 
             if (settings.RandomPortals)
-                connections.AddRange(BuildRandomPortalConnections(playerLetters, orderedLetters, tuning, settings.MaxPortalConnections));
+                connections.AddRange(BuildRandomPortalConnections(playerLetters, orderedLetters, tuning, settings.MaxPortalConnections, neutralByLetter));
 
             if (isolate) EnsurePlayerZonesConnected(playerLetters, zones, connections, tuning);
+            // H2: guarantee a single connected graph (isolation may split player↔player edges).
+            EnsureConnectedNoPositions(playerLetters, zones, connections, tuning, neutralByLetter);
             return MakeVariant(playerLetters, orderedLetters[0], count, zones, connections);
         }
 
@@ -2177,6 +2247,14 @@ namespace Olden_Era___Template_Editor.Services
 
             int p = playerLetters.Count;
             int n = neutrals.Count;
+
+            // H3 guard: the shared-web construction divides/mods by the neutral count (n).
+            // With no neutral zones (e.g. PlayerCount == 32 leaves no room for neutrals)
+            // n == 0 would throw a DivideByZeroException below. There is no web to build
+            // without at least one shared neutral, so fall back to a simple player ring
+            // (Default topology), which produces a fully-connected graph among the players.
+            if (n == 0)
+                return BuildVariantDefault(settings, playerLetters, neutralZones, tuning, holdCityNeutralLetter);
 
             // Pre-compute neutral ring connection names.
             var neutralRingConns = new string[n];
@@ -2274,12 +2352,14 @@ namespace Olden_Era___Template_Editor.Services
             if (settings.RandomPortals)
             {
                 var allLetters = playerLetters.Concat(neutrals).ToList();
-                connections.AddRange(BuildRandomPortalConnections(playerLetters, allLetters, tuning, settings.MaxPortalConnections));
+                connections.AddRange(BuildRandomPortalConnections(playerLetters, allLetters, tuning, settings.MaxPortalConnections, neutralByLetter));
             }
 
             bool isolateWeb = settings.NoDirectPlayerConnections && playerLetters.Count > 1;
             if (isolateWeb) EnsurePlayerZonesConnected(playerLetters, zones, connections, tuning);
 
+            // H2: a sparse spoke distribution can leave a neutral or player orphaned; bridge any gaps.
+            EnsureConnectedNoPositions(playerLetters, zones, connections, tuning, neutralByLetter);
             return MakeVariant(playerLetters, playerLetters[0], zones.Count, zones, connections);
 
             void AddSpoke(string playerLetter, string neutralLetter)
@@ -2298,6 +2378,8 @@ namespace Olden_Era___Template_Editor.Services
             // If castles are already configured (>0), pick one at random as the hold city castle;
             // otherwise force-generate exactly one.
             int effectiveCastleCount = isHoldCity ? Math.Max(1, castleCount) : castleCount;
+            // MED fix: fold the hub's size multiplier into its absolute content budget.
+            double contentScale = EffectiveContentScale(tuning, size);
 
             var mainObjects = new List<MainObject>();
             for (int i = 0; i < effectiveCastleCount; i++)
@@ -2307,7 +2389,7 @@ namespace Olden_Era___Template_Editor.Services
                 {
                     Type = "City",
                     GuardChance = isHoldCastleSlot ? 1.0 : 0.5,
-                    GuardValue = ScaleNeutralGuardValue(isHoldCastleSlot ? Math.Max(25000, 20000) : 16000, tuning),
+                    GuardValue = ScaleNeutralGuardValue(isHoldCastleSlot ? 25000 : 16000, tuning),
                     GuardWeeklyIncrement = 0.10,
                     BuildingsConstructionSid = isHoldCastleSlot ? "ultra_rich_buildings_construction" : "rich_buildings_construction",
                     Faction = new TypedSelector { Type = "FromList", Args = [] },
@@ -2324,19 +2406,19 @@ namespace Olden_Era___Template_Editor.Services
             Layout = CenterLayoutName,
             GuardCutoffValue = 2000,
             GuardRandomization = 0.05,
-            GuardMultiplier = ScaleGuardMultiplier(1.5, tuning),
+            GuardMultiplier = ScaleGuardMultiplier(EconomyGuardMultiplier(1.5, tuning), tuning),
             GuardWeeklyIncrement = 0.20,
             GuardReactionDistribution = [0, 10, 10, 20, 10, 0],
             DiplomacyModifier = -0.5,
-            GuardedContentPool = [.. T3GuardedPools],
-            UnguardedContentPool = [.. T3UnguardedPools],
+            GuardedContentPool = [.. FilterPoolsForQuality(T3GuardedPools, NeutralZoneQuality.Medium, tuning.Economy)],
+            UnguardedContentPool = [.. FilterPoolsForQuality(T3UnguardedPools, NeutralZoneQuality.Medium, tuning.Economy)],
             ResourcesContentPool = [.. GeneralResourcesMedium],
             MandatoryContent = hubContentGroupName != null ? [hubContentGroupName] : [],
-            GuardedContentValue = ScaleStructureValue(300000 * tuning.ContentScale, tuning),
+            GuardedContentValue = ScaleStructureValue(300000 * contentScale, tuning),
             GuardedContentValuePerArea = ScaleStructureValue(2400 * Math.Sqrt(tuning.ContentScale), tuning),
-            UnguardedContentValue = ScaleStructureValue(50000 * tuning.ContentScale, tuning),
+            UnguardedContentValue = ScaleStructureValue(50000 * contentScale, tuning),
             UnguardedContentValuePerArea = ScaleStructureValue(600 * Math.Sqrt(tuning.ContentScale), tuning),
-            ResourcesValue = ScaleResourceValue(80000 * tuning.ContentScale, tuning),
+            ResourcesValue = ScaleResourceValue(80000 * contentScale, tuning),
             ResourcesValuePerArea = ScaleResourceValue(600 * Math.Sqrt(tuning.ContentScale), tuning),
             MainObjects = mainObjects,
             ZoneBiome = effectiveCastleCount > 0
@@ -2370,15 +2452,27 @@ namespace Olden_Era___Template_Editor.Services
             // Collect the set of connection names already present in the connection list.
             var connNames = connections.Select(c => c.Name).Where(n => n != null).ToHashSet();
 
+            // MED fix: infer connectivity from the connections list — NOT from zone.Roads.
+            // Roads only exist when GenerateRoads is true; with roads off, scanning Roads
+            // wrongly reported every zone as disconnected and added unwanted player–player
+            // fallback edges. A zone counts as connected when any Direct/Portal connection
+            // references its zone name in From or To.
+            var connectedZoneNames = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var c in connections)
+            {
+                if (c.ConnectionType is not ("Direct" or "Portal")) continue;
+                if (c.From != null) connectedZoneNames.Add(c.From);
+                if (c.To != null) connectedZoneNames.Add(c.To);
+            }
+
             foreach (var letter in playerLetters)
             {
                 string zoneName = $"Spawn-{letter}";
                 var zone = zones.FirstOrDefault(z => z.Name == zoneName);
                 if (zone == null) continue;
 
-                // Check whether this zone has any named road pointing to an existing connection.
-                bool hasConnection = zone.Roads != null && zone.Roads
-                    .Any(r => r.To?.Type == "Connection" && connNames.Contains(r.To.Args?[0]));
+                // Check whether this zone is referenced by any existing connection.
+                bool hasConnection = connectedZoneNames.Contains(zoneName);
 
                 if (hasConnection) continue;
 
@@ -2387,9 +2481,7 @@ namespace Olden_Era___Template_Editor.Services
                     .Where(pl => pl != letter)
                     .OrderBy(pl =>
                     {
-                        var pZone = zones.FirstOrDefault(z => z.Name == $"Spawn-{pl}");
-                        bool partnerHasConn = pZone?.Roads != null && pZone.Roads
-                            .Any(r => r.To?.Type == "Connection" && connNames.Contains(r.To.Args?[0]));
+                        bool partnerHasConn = connectedZoneNames.Contains($"Spawn-{pl}");
                         return partnerHasConn ? 1 : 0; // prefer pairing two isolated players together
                     })
                     .FirstOrDefault();
@@ -2418,6 +2510,9 @@ namespace Olden_Era___Template_Editor.Services
                     GuardMatchGroup = $"fallback_guard_{fallbackName}"
                 });
                 connNames.Add(fallbackName);
+                // Both endpoints are now connected — record so later iterations see them.
+                connectedZoneNames.Add($"Spawn-{letter}");
+                connectedZoneNames.Add($"Spawn-{partnerLetter}");
 
                 // Add road endpoints to both zones.
                 foreach (var pLetter in new[] { letter, partnerLetter })
@@ -2618,6 +2713,182 @@ namespace Olden_Era___Template_Editor.Services
             }
         }
 
+        /// <summary>
+        /// Position-free global connectivity guarantee (H2).
+        /// Used by builders that do not compute Euclidean zone positions (Default/Ring,
+        /// Chain, Hub &amp; Spoke, Shared Web). Builds adjacency straight from the
+        /// <paramref name="connections"/> list (Direct/Portal edges), finds connected
+        /// components over every zone in <paramref name="zones"/> — including non-letter
+        /// zones such as the Hub — and joins any disconnected components with minimal
+        /// Direct bridge connections. Idempotent: a no-op when the graph is already
+        /// connected (the common case for these inherently-connected topologies).
+        /// </summary>
+        private static void EnsureConnectedNoPositions(
+            List<string> playerLetters,
+            List<Zone> zones,
+            List<Connection> connections,
+            GenerationTuning tuning,
+            Dictionary<string, NeutralZonePlan>? neutralByLetter = null)
+        {
+            if (zones.Count <= 1) return;
+
+            // Index every zone by its Name (covers Spawn-*, Neutral-* and Hub).
+            var nameToIndex = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (int i = 0; i < zones.Count; i++)
+                if (zones[i].Name != null && !nameToIndex.ContainsKey(zones[i].Name))
+                    nameToIndex[zones[i].Name] = i;
+
+            var adj = Enumerable.Range(0, zones.Count)
+                .ToDictionary(i => i, _ => new HashSet<int>());
+
+            foreach (var conn in connections)
+            {
+                if (conn.ConnectionType is not ("Direct" or "Portal")) continue;
+                if (conn.From == null || conn.To == null) continue;
+                if (!nameToIndex.TryGetValue(conn.From, out int a)) continue;
+                if (!nameToIndex.TryGetValue(conn.To,   out int b)) continue;
+                adj[a].Add(b);
+                adj[b].Add(a);
+            }
+
+            static List<List<int>> FindComponents(Dictionary<int, HashSet<int>> graph, int nodeCount)
+            {
+                var visited = new bool[nodeCount];
+                var components = new List<List<int>>();
+                for (int start = 0; start < nodeCount; start++)
+                {
+                    if (visited[start]) continue;
+                    var component = new List<int>();
+                    var queue = new Queue<int>();
+                    queue.Enqueue(start);
+                    visited[start] = true;
+                    while (queue.Count > 0)
+                    {
+                        int cur = queue.Dequeue();
+                        component.Add(cur);
+                        foreach (int nb in graph[cur])
+                            if (!visited[nb]) { visited[nb] = true; queue.Enqueue(nb); }
+                    }
+                    components.Add(component);
+                }
+                return components;
+            }
+
+            // Map a zone index back to its letter (null for non-letter zones like Hub).
+            string? LetterOf(int idx)
+            {
+                string? name = zones[idx].Name;
+                if (name == null) return null;
+                if (name.StartsWith("Spawn-", StringComparison.Ordinal)) return name["Spawn-".Length..];
+                if (name.StartsWith("Neutral-", StringComparison.Ordinal)) return name["Neutral-".Length..];
+                return null;
+            }
+
+            // Lower = preferred bridge. Player↔player is the last resort; otherwise
+            // prefer joins between similar quality groups when tier data is available.
+            int BridgePenalty(int idxA, int idxB)
+            {
+                string? la = LetterOf(idxA);
+                string? lb = LetterOf(idxB);
+                bool aPlayer = la != null && playerLetters.Contains(la);
+                bool bPlayer = lb != null && playerLetters.Contains(lb);
+                if (aPlayer && bPlayer) return 100;
+                if (neutralByLetter == null || la == null || lb == null) return 0;
+                int ga = ZoneQualityGroup(la, playerLetters, neutralByLetter);
+                int gb = ZoneQualityGroup(lb, playerLetters, neutralByLetter);
+                return Math.Abs(ga - gb);
+            }
+
+            var connNameSet = connections
+                .Select(c => c.Name)
+                .Where(n => n != null)
+                .ToHashSet(StringComparer.Ordinal);
+
+            while (true)
+            {
+                var components = FindComponents(adj, zones.Count);
+                if (components.Count <= 1) break;
+
+                // Pick the lowest-penalty cross-component pair (no positions available,
+                // so penalty is the only ordering key; ties resolved by first-found).
+                int bestA = -1, bestB = -1, bestPenalty = int.MaxValue;
+                foreach (int a in components[0])
+                    foreach (var otherComp in components.Skip(1))
+                        foreach (int b in otherComp)
+                        {
+                            int penalty = BridgePenalty(a, b);
+                            if (penalty < bestPenalty)
+                            {
+                                bestPenalty = penalty;
+                                bestA = a; bestB = b;
+                            }
+                        }
+
+                if (bestA < 0 || bestB < 0) break; // should never happen
+
+                string zoneA = zones[bestA].Name!;
+                string zoneB = zones[bestB].Name!;
+                string? letterA = LetterOf(bestA);
+                string? letterB = LetterOf(bestB);
+                // Use letters when available, otherwise fall back to the raw zone name
+                // (Hub) for naming/guard-group uniqueness.
+                string tagA = letterA ?? zoneA;
+                string tagB = letterB ?? zoneB;
+                string pair = string.Compare(tagA, tagB, StringComparison.Ordinal) < 0
+                    ? $"{tagA}-{tagB}" : $"{tagB}-{tagA}";
+                string bridgeName = $"Bridge-{pair}";
+
+                if (!connNameSet.Contains(bridgeName))
+                {
+                    // Guard value: when both endpoints map to letters, use the tier-aware
+                    // BorderGuardValue; otherwise fall back to a player↔player-equivalent.
+                    int guardValue = (letterA != null && letterB != null)
+                        ? BorderGuardValue(letterA, letterB, playerLetters, neutralByLetter, tuning)
+                        : ScaleBorderGuardValue(30000, tuning);
+
+                    connections.Add(new Connection
+                    {
+                        Name = bridgeName,
+                        From = zoneA,
+                        To = zoneB,
+                        ConnectionType = "Direct",
+                        GuardZone = zoneA,
+                        GuardEscape = false,
+                        SimTurnSquad = true,
+                        GuardValue = guardValue,
+                        GuardWeeklyIncrement = 0.15,
+                        GuardMatchGroup = $"bridge_guard_{pair}"
+                    });
+                    connNameSet.Add(bridgeName);
+
+                    // Add roads to both zone objects so roads render correctly.
+                    foreach (int idx in new[] { bestA, bestB })
+                    {
+                        var zone = zones[idx];
+                        bool hasMainObject = zone.MainObjects?.Count > 0;
+                        zone.Roads ??= [];
+                        if (hasMainObject)
+                            zone.Roads.Add(PlainRoad(MainObjectEndpoint("0"), ConnectionEndpoint(bridgeName)));
+                        else
+                        {
+                            // Connector-style: link from an existing connection endpoint to this one.
+                            var existingConn = zone.Roads
+                                .Select(r => r.From?.Type == "Connection" ? r.From.Args?[0] : null)
+                                .FirstOrDefault(n => n != null)
+                                ?? zone.Roads.Select(r => r.To?.Type == "Connection" ? r.To.Args?[0] : null)
+                                             .FirstOrDefault(n => n != null);
+                            zone.Roads.Add(existingConn != null
+                                ? PlainRoad(ConnectionEndpoint(existingConn), ConnectionEndpoint(bridgeName))
+                                : PlainRoad(ConnectionEndpoint(bridgeName), ConnectionEndpoint(bridgeName)));
+                        }
+                    }
+                }
+
+                adj[bestA].Add(bestB);
+                adj[bestB].Add(bestA);
+            }
+        }
+
         // ── Variant factory helper ────────────────────────────────────────────────
 
         private static Variant MakeVariant(List<string> playerLetters, string firstLetter, int totalZones, List<Zone> zones, List<Connection> connections) => new()
@@ -2647,6 +2918,11 @@ namespace Olden_Era___Template_Editor.Services
 
         private static Zone BuildSpawnZone(string letter, string player, string[] ringConns, int castleCount, bool matchCastleFactions, bool playerStartsWithCastles, double zoneSize, bool spawnFootholds, bool generateRoads, GenerationTuning tuning)
         {
+            // MED fix: scale the absolute content budget by this zone's own size multiplier
+            // so a larger player zone receives proportionally more content. Per-area
+            // densities keep using the global baseline so density stays consistent.
+            double contentScale = EffectiveContentScale(tuning, zoneSize);
+
             // Index 0 = Spawn (player town), indices 1..castleCount-1 = extra cities.
             var mainObjects = new List<MainObject>
             {
@@ -2673,7 +2949,7 @@ namespace Olden_Era___Template_Editor.Services
                     Faction = matchCastleFactions
                         ? new TypedSelector { Type = "Match", Args = ["0"] }
                         : new TypedSelector { Type = "Random", Args = [] },
-                    GuardChance = playerStartsWithCastles ? 1 : 1,
+                    GuardChance = 1, // always guarded regardless of playerStartsWithCastles
                     GuardValue = ScaleNeutralGuardValue(2500, tuning),
                     RemoveGuardIfHasOwner = playerStartsWithCastles ? true : null,
                     GuardWeeklyIncrement = 0.10,
@@ -2699,11 +2975,11 @@ namespace Olden_Era___Template_Editor.Services
                 ResourcesContentPool = [.. GeneralResourcesPoor],
                 MandatoryContent = [$"mandatory_content_side_{letter}"],
                 ContentCountLimits = BuildSideContentLimits(),
-                GuardedContentValue = ScaleStructureValue(200000 * tuning.ContentScale, tuning),
+                GuardedContentValue = ScaleStructureValue(200000 * contentScale, tuning),
                 GuardedContentValuePerArea = ScaleStructureValue(2000 * Math.Sqrt(tuning.ContentScale), tuning),
-                UnguardedContentValue = ScaleStructureValue(50000 * tuning.ContentScale, tuning),
+                UnguardedContentValue = ScaleStructureValue(50000 * contentScale, tuning),
                 UnguardedContentValuePerArea = ScaleStructureValue(400 * Math.Sqrt(tuning.ContentScale), tuning),
-                ResourcesValue = ScaleResourceValue(80000 * tuning.ContentScale, tuning),
+                ResourcesValue = ScaleResourceValue(80000 * contentScale, tuning),
                 ResourcesValuePerArea = ScaleResourceValue(600 * Math.Sqrt(tuning.ContentScale), tuning),
                 MainObjects = mainObjects,
                 ZoneBiome = new BiomeSelector { Type = "MatchMainObject", Args = ["0"] },
@@ -2725,6 +3001,8 @@ namespace Olden_Era___Template_Editor.Services
             int castleCount = isHoldCity ? Math.Max(1, plan.CastleCount) : plan.CastleCount;
             var profile = GetNeutralZoneProfile(plan.Quality);
             string cityType = spawnAbandonedOutposts ? "AbandonedOutpost" : "City";
+            // MED fix: fold this neutral zone's size multiplier into its absolute content budget.
+            double contentScale = EffectiveContentScale(tuning, zoneSize);
 
             var mainObjects = new List<MainObject>();
             if (castleCount > 0)
@@ -2732,7 +3010,7 @@ namespace Olden_Era___Template_Editor.Services
                 mainObjects.Add(new MainObject
                 {
                     Type = cityType,
-                    GuardChance = isHoldCity ? 1.0 : 1.0,
+                    GuardChance = 1.0, // primary neutral city is always guarded
                     GuardValue = ScaleNeutralGuardValue(isHoldCity ? Math.Max(profile.PrimaryCityGuardValue, 20000) : profile.PrimaryCityGuardValue, tuning),
                     GuardWeeklyIncrement = 0.10,
                     BuildingsConstructionSid = isHoldCity ? "ultra_rich_buildings_construction" : profile.PrimaryBuildingsConstructionSid,
@@ -2765,20 +3043,20 @@ namespace Olden_Era___Template_Editor.Services
                 Layout = profile.Layout,
                 GuardCutoffValue = 2000,
                 GuardRandomization = tuning.GuardRandomization,
-                GuardMultiplier = ScaleGuardMultiplier(profile.GuardMultiplier, tuning),
+                GuardMultiplier = ScaleGuardMultiplier(EconomyGuardMultiplier(profile.GuardMultiplier, tuning), tuning),
                 GuardWeeklyIncrement = 0.20,
                 GuardReactionDistribution = plan.Quality == NeutralZoneQuality.High ? [0, 10, 10, 20, 10, 0] : [0, 10, 10, 10, 10, 0],
                 DiplomacyModifier = -0.5,
-                GuardedContentPool = [.. profile.GuardedContentPool],
-                UnguardedContentPool = [.. profile.UnguardedContentPool],
+                GuardedContentPool = [.. FilterPoolsForQuality(profile.GuardedContentPool, plan.Quality, tuning.Economy)],
+                UnguardedContentPool = [.. FilterPoolsForQuality(profile.UnguardedContentPool, plan.Quality, tuning.Economy)],
                 ResourcesContentPool = [.. profile.ResourcesContentPool],
                 MandatoryContent = [$"mandatory_content_neutral_{letter}"],
                 ContentCountLimits = BuildSideContentLimits(),
-                GuardedContentValue = ScaleStructureValue(profile.GuardedContentValue * tuning.ContentScale, tuning),
+                GuardedContentValue = ScaleStructureValue(profile.GuardedContentValue * contentScale, tuning),
                 GuardedContentValuePerArea = ScaleStructureValue(profile.GuardedContentValuePerArea * Math.Sqrt(tuning.ContentScale), tuning),
-                UnguardedContentValue = ScaleStructureValue(profile.UnguardedContentValue * tuning.ContentScale, tuning),
+                UnguardedContentValue = ScaleStructureValue(profile.UnguardedContentValue * contentScale, tuning),
                 UnguardedContentValuePerArea = ScaleStructureValue(profile.UnguardedContentValuePerArea * Math.Sqrt(tuning.ContentScale), tuning),
-                ResourcesValue = ScaleResourceValue(profile.ResourcesValue * tuning.ContentScale, tuning),
+                ResourcesValue = ScaleResourceValue(profile.ResourcesValue * contentScale, tuning),
                 ResourcesValuePerArea = ScaleResourceValue(profile.ResourcesValuePerArea * Math.Sqrt(tuning.ContentScale), tuning),
                 MainObjects = mainObjects,
                 ZoneBiome = castleCount > 0
@@ -2883,6 +3161,27 @@ namespace Olden_Era___Template_Editor.Services
         private static readonly string[] GeneralResourcesMedium = ["content_pool_general_resources_start_zone_medium"];
         private static readonly string[] GeneralResourcesRich   = ["content_pool_general_resources_start_zone_rich"];
 
+        /// <summary>
+        /// Zone-identity pool filter (Sparse/Classic economy presets). Each neutral tier keeps
+        /// the random-pool categories that match its identity instead of every tier stacking
+        /// every category on top of its mandatory content:
+        /// Low = basic economy, Medium = hero development, High = elite encounters and loot.
+        /// Abundant keeps the full pool list (legacy behavior).
+        /// </summary>
+        private static string[] FilterPoolsForQuality(string[] pools, NeutralZoneQuality quality, EconomyPreset economy)
+        {
+            if (economy == EconomyPreset.Abundant)
+                return pools;
+
+            string[] dropSuffixes = quality switch
+            {
+                NeutralZoneQuality.Low    => ["_stat", "_magic", "_pandora"],
+                NeutralZoneQuality.High   => ["_stat", "_magic", "_hire"],
+                _                         => ["_res_bank", "_unit_bank", "_pandora"], // Medium
+            };
+            return [.. pools.Where(p => !dropSuffixes.Any(p.EndsWith))];
+        }
+
         private static NeutralZoneProfile GetNeutralZoneProfile(NeutralZoneQuality quality) => quality switch
         {
             // Low — t2 pools, zone_layout_sides, guard mult ~1.1, poor resources
@@ -2986,14 +3285,16 @@ namespace Olden_Era___Template_Editor.Services
         /// that does NOT lead to its immediate ring neighbours.
         /// </summary>
         private static IEnumerable<Connection> BuildRandomPortalConnections(
-            List<string> playerLetters, List<string> orderedLetters, GenerationTuning tuning, int maxCount = 32)
+            List<string> playerLetters, List<string> orderedLetters, GenerationTuning tuning, int maxCount = 32,
+            Dictionary<string, NeutralZonePlan>? neutralByLetter = null)
         {
             int count = orderedLetters.Count;
             if (count < 2) yield break; // Need at least 2 zones for a portal.
 
             // Build a derangement where zone[i] -> zone[dest[i]] and dest[i] is never an
             // immediate neighbour (i-1, i, i+1 mod count).
-            var rng = new Random();
+            // Shared RNG avoids clock-seed collisions between successive generations (H1).
+            var rng = Random.Shared;
             int[] dest = BuildNonAdjacentDerangement(count, rng);
 
             // Shuffle which zones get portals so limiting the count picks random zones,
@@ -3022,7 +3323,12 @@ namespace Olden_Era___Template_Editor.Services
                     PortalPlacementRulesTo   = [RulePresets.CrossroadsDistance(DistancePresets.Near, weight:2)],
                     Road = true,
                     GuardEscape = false,
-                    GuardValue = ScaleBorderGuardValue(25000, tuning),
+                    // MED fix: scale the portal guard by the higher quality of its two endpoints
+                    // (reuses the tier-aware BorderGuardValue / QualityGuardBase logic) instead of
+                    // a flat 25000. Falls back to the flat value when tier data is unavailable.
+                    GuardValue = neutralByLetter != null
+                        ? BorderGuardValue(fromLetter, toLetter, playerLetters, neutralByLetter, tuning)
+                        : ScaleBorderGuardValue(25000, tuning),
                     GuardWeeklyIncrement = 0.15
                 };
             }
@@ -3185,13 +3491,24 @@ namespace Olden_Era___Template_Editor.Services
 
         // ── Zone layouts ─────────────────────────────────────────────────────────
 
-        private static List<ZoneLayout> BuildZoneLayouts() =>
-        [
-            BuildZoneLayout(SpawnLayoutName, 0.24, 0.48, 0.30, 16, 0.16, 160, -0.30, 0.4, [20, 2, 1]),
-            BuildZoneLayout(SideLayoutName, 0.36, 0.50, 0.25, 16, 0.128, 128, -0.30, 0.3, [20, 2, 1]),
-            BuildZoneLayout(TreasureLayoutName, 0.50, 0.50, 0.45, 12, 0.12, 96, -0.30, 0.3, [12, 3, 1]),
-            BuildZoneLayout(CenterLayoutName, 0.56, 0.60, 0.30, 10, 0.128, 96, -0.25, 0.3, [12, 4, 1])
-        ];
+        private static List<ZoneLayout> BuildZoneLayouts(EconomyPreset economy)
+        {
+            // Sparse/Classic cluster ambient pickups into larger groups (legacy weights make
+            // ~87% of piles solitary — a collection stop per item). Bigger groups mean the
+            // same value is gathered in far fewer detours.
+            bool lean = economy != EconomyPreset.Abundant;
+            int[] outerWeights  = lean ? [8, 4, 2] : [20, 2, 1];
+            int[] innerWeights3 = lean ? [6, 4, 2] : [12, 3, 1];
+            int[] innerWeights4 = lean ? [6, 4, 2] : [12, 4, 1];
+
+            return
+            [
+                BuildZoneLayout(SpawnLayoutName, 0.24, 0.48, 0.30, 16, 0.16, 160, -0.30, 0.4, outerWeights),
+                BuildZoneLayout(SideLayoutName, 0.36, 0.50, 0.25, 16, 0.128, 128, -0.30, 0.3, outerWeights),
+                BuildZoneLayout(TreasureLayoutName, 0.50, 0.50, 0.45, 12, 0.12, 96, -0.30, 0.3, innerWeights3),
+                BuildZoneLayout(CenterLayoutName, 0.56, 0.60, 0.30, 10, 0.128, 96, -0.25, 0.3, innerWeights4)
+            ];
+        }
 
         private static ZoneLayout BuildZoneLayout(
             string name,
@@ -3235,15 +3552,15 @@ namespace Olden_Era___Template_Editor.Services
         // ── Mandatory content ────────────────────────────────────────────────────
 
         private static List<MandatoryContentGroup> BuildAllMandatoryContent(
-            List<string> playerLetters, List<NeutralZonePlan> neutralZones, GeneratorSettings settings)
+            List<string> playerLetters, List<NeutralZonePlan> neutralZones, GeneratorSettings settings, EconomyDistributor.MinePlan minePlan)
         {
             var groups = new List<MandatoryContentGroup>();
 
             foreach (var letter in playerLetters)
-                groups.Add(BuildSpawnMandatoryContent(letter, settings));
+                groups.Add(BuildSpawnMandatoryContent(letter, settings, minePlan.StartZoneRares.GetValueOrDefault(letter)));
 
             foreach (var neutralZone in neutralZones)
-                groups.Add(BuildNeutralMandatoryContent(neutralZone.Letter, neutralZone.CastleCount, neutralZone.Quality, settings));
+                groups.Add(BuildNeutralMandatoryContent(neutralZone.Letter, neutralZone.CastleCount, neutralZone.Quality, settings, minePlan.NeutralZoneMines.GetValueOrDefault(neutralZone.Letter)));
 
             if (settings.ZoneContent.HubZoneMandatoryContent.Count > 0)
             {
@@ -3260,16 +3577,18 @@ namespace Olden_Era___Template_Editor.Services
             return groups;
         }
 
-        private static MandatoryContentGroup BuildSpawnMandatoryContent(string letter, GeneratorSettings settings)
+        private static MandatoryContentGroup BuildSpawnMandatoryContent(string letter, GeneratorSettings settings, IReadOnlyList<string>? distributedMineSids)
         {
+            var content = ZoneContentManager.BuildPlayerZoneMandatoryContent(settings);
+            AppendDistributedMines(content, distributedMineSids);
             return new MandatoryContentGroup
             {
                 Name = $"mandatory_content_side_{letter}",
-                Content = ZoneContentManager.BuildPlayerZoneMandatoryContent(settings)
+                Content = content
             };
         }
 
-        private static MandatoryContentGroup BuildNeutralMandatoryContent(string letter, int castleCount, NeutralZoneQuality quality, GeneratorSettings settings)
+        private static MandatoryContentGroup BuildNeutralMandatoryContent(string letter, int castleCount, NeutralZoneQuality quality, GeneratorSettings settings, IReadOnlyList<string>? distributedMineSids)
         {
             var content = quality switch
             {
@@ -3281,11 +3600,37 @@ namespace Olden_Era___Template_Editor.Services
             if (castleCount == 0)
                 content = ZoneContentManager.StripNearCastleRules(content);
 
+            AppendDistributedMines(content, distributedMineSids);
+
             return new MandatoryContentGroup
             {
                 Name = $"mandatory_content_neutral_{letter}",
                 Content = content
             };
+        }
+
+        /// <summary>
+        /// Appends the mines assigned to a zone by <see cref="EconomyDistributor.Plan"/>.
+        /// All distributed mines are guarded; rare mines hug the roads like the legacy
+        /// defaults did, gold sits slightly further out. Gold-mine guard strength comes from
+        /// the map-wide valueOverride added in <see cref="BuildValueOverrides"/>.
+        /// </summary>
+        private static void AppendDistributedMines(List<ContentItem> content, IReadOnlyList<string>? mineSids)
+        {
+            if (mineSids == null)
+                return;
+
+            foreach (var sid in mineSids)
+            {
+                bool isGold = sid == ContentIds.MineGold.Sid;
+                content.Add(new ContentItem
+                {
+                    Sid = sid,
+                    IsMine = true,
+                    IsGuarded = true,
+                    Rules = [RulePresets.RoadDistance(isGold ? DistancePresets.Near : DistancePresets.NextTo)]
+                });
+            }
         }
     }
 }

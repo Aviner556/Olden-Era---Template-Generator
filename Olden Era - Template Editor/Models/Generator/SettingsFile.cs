@@ -47,6 +47,9 @@ namespace Olden_Era___Template_Editor.Models
         [JsonPropertyName("structureDensity")]  public int?    StructureDensityPercent      { get; set; }
         [JsonPropertyName("neutralStackStrength")] public int  NeutralStackStrengthPercent  { get; set; } = 100;
         [JsonPropertyName("borderGuardStrength")]  public int  BorderGuardStrengthPercent   { get; set; } = 100;
+        // Nullable so settings files saved before the economy preset existed keep their
+        // exact legacy behavior (null → Abundant on load).
+        [JsonPropertyName("economyPreset")]        public EconomyPreset? EconomyPreset      { get; set; }
         [JsonPropertyName("victoryCondition")]  public string  VictoryCondition             { get; set; } = "win_condition_1";
         [JsonPropertyName("factionLawsExp")]    public int     FactionLawsExpPercent        { get; set; } = 100;
         [JsonPropertyName("astrologyExp")]      public int     AstrologyExpPercent          { get; set; } = 100;

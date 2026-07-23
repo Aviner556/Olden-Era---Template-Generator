@@ -201,6 +201,19 @@ public static class ZoneContentManager
             new() { Sid = ContentIds.TheGorge.Sid,            MaxCount = 1 },
         };
 
+        // Sparse/Classic: buildings must not repeat inside a single zone. The limits are
+        // per-zone, so per-player symmetry across the map is unaffected. Pandora boxes are
+        // loot rather than a building and keep a small allowance; 0-caps (bans) stay 0.
+        // Mandatory content still lifts its own limits below, so explicit counts always win.
+        if (settings.Economy != EconomyPreset.Abundant)
+        {
+            foreach (var limit in sidLimits)
+            {
+                if (limit.MaxCount > 1)
+                    limit.MaxCount = limit.Sid == ContentIds.PandoraBox.Sid ? 2 : 1;
+            }
+        }
+
         // If mandatory content contains a SID more times than the default limit,
         // lift that limit so the generated template can legally place all configured items.
         TrimContentCountLimits(settings.ZoneContent.PlayerZoneMandatoryContent, sidLimits);
@@ -211,12 +224,17 @@ public static class ZoneContentManager
 
         var limits = new List<ContentCountLimit>();
 
-        limits.Add(new ContentCountLimit { Name = "content_limits_side", Limits = sidLimits });
-        limits.Add(new ContentCountLimit { Name = "content_limits_side_0_0", PlayerMin = 0, PlayerMax = 0, Limits = sidLimits });
+        // Each entry gets its own copy of the limits — sharing one list instance
+        // would make a later mutation of one entry silently affect all of them.
+        List<ContentSidLimit> CloneSidLimits() =>
+            sidLimits.Select(l => new ContentSidLimit { Sid = l.Sid, MaxCount = l.MaxCount }).ToList();
+
+        limits.Add(new ContentCountLimit { Name = "content_limits_side", Limits = CloneSidLimits() });
+        limits.Add(new ContentCountLimit { Name = "content_limits_side_0_0", PlayerMin = 0, PlayerMax = 0, Limits = CloneSidLimits() });
 
         for (int a = 1; a <= 5; a++)
             for (int b = a + 1; b <= 6; b++)
-                limits.Add(new ContentCountLimit { Name = $"content_limits_side_{a}_{b}", PlayerMin = a, PlayerMax = b, Limits = sidLimits });
+                limits.Add(new ContentCountLimit { Name = $"content_limits_side_{a}_{b}", PlayerMin = a, PlayerMax = b, Limits = CloneSidLimits() });
 
         return limits;
     }

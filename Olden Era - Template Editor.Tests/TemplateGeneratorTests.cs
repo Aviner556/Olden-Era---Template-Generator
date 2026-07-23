@@ -357,7 +357,19 @@ public class TemplateGeneratorTests
         Assert.Equal(1.0, spawnZone.GuardMultiplier);
         Assert.Equal(5000, Assert.Single(spawnZone.MainObjects ?? []).GuardValue);
         Assert.All(directConnections, connection => Assert.Equal(10000, connection.GuardValue));
-        Assert.All(portalConnections, connection => Assert.Equal(12500, connection.GuardValue));
+
+        // Portal guards are now tier-aware: their base value comes from the quality of
+        // the two zones they connect (player<->player = 30000, anything involving a
+        // medium neutral = 20000), and the 50% border-guard-strength setting still
+        // scales them. So a player<->player portal = 15000 and any portal touching a
+        // neutral zone = 10000, instead of the old flat 12500 for every portal.
+        Assert.NotEmpty(portalConnections);
+        Assert.All(portalConnections, connection =>
+        {
+            bool bothPlayers = connection.From!.StartsWith("Spawn-", StringComparison.Ordinal)
+                && connection.To!.StartsWith("Spawn-", StringComparison.Ordinal);
+            Assert.Equal(bothPlayers ? 15000 : 10000, connection.GuardValue);
+        });
     }
 
     [Fact]
@@ -829,8 +841,7 @@ public class TemplateGeneratorTests
             double zoneRadius = 0;
             RunOnStaThread(() =>
             {
-                layout = TemplatePreviewPngWriter.ComputeLayout(template);
-                zoneRadius = TemplatePreviewPngWriter.GetLastZoneRadius();
+                (layout, zoneRadius) = TemplatePreviewPngWriter.ComputeLayout(template);
             });
 
             Point pA = layout["Neutral-A"]; // Bronze (sides)

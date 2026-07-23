@@ -27,7 +27,7 @@ public static class ContentPresets
 
         return ContentItemBuilder.Create(ContentIds.RemoteFoothold.Sid)
             .WithName("name_remote_foothold_1") // Think about uniqueness of names... It's duplicated in some templates, but might be important.
-            .SoloEncounter()
+            .SoloEncounter(true)
             .Guarded(false)
             .AddRules(rules)
             .Build();

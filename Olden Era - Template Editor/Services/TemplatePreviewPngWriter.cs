@@ -94,22 +94,17 @@ namespace Olden_Era___Template_Editor.Services
 
         /// <summary>
         /// Returns the canvas positions that would be used for each zone when rendering
-        /// <paramref name="template"/>, keyed by zone name.
+        /// <paramref name="template"/> (keyed by zone name), together with the
+        /// zone-circle radius used for that layout.
         /// </summary>
-        public static Dictionary<string, Point> ComputeLayout(RmgTemplate template, MapTopology topology = MapTopology.Default)
+        public static (Dictionary<string, Point> Positions, double ZoneRadius) ComputeLayout(RmgTemplate template, MapTopology topology = MapTopology.Default)
         {
             Variant? variant = template.Variants?.FirstOrDefault();
             List<Zone> zones = variant?.Zones ?? [];
-            if (zones.Count == 0) return [];
+            if (zones.Count == 0) return ([], ZoneRadiusMax);
             var orderedZones = OrderZones(zones, variant?.Orientation?.ZeroAngleZone);
             return LayoutZones(orderedZones, variant?.Connections ?? [], topology);
         }
-
-        /// <summary>
-        /// Returns the zone-circle radius used when rendering <paramref name="template"/>.
-        /// Must be called from the same thread context as <see cref="ComputeLayout"/> for the same template.
-        /// </summary>
-        public static double GetLastZoneRadius() => _zoneRadius;
 
         // ── Main draw ────────────────────────────────────────────────────────────
 
@@ -180,17 +175,17 @@ namespace Olden_Era___Template_Editor.Services
                 }
             }
 
-            var positions    = LayoutZones(orderedZones, connections, topology);
+            var (positions, zoneRadius) = LayoutZones(orderedZones, connections, topology);
 
             // Draw connections first (below zones)
-            DrawConnections(dc, connections, positions, _zoneRadius);
+            DrawConnections(dc, connections, positions, zoneRadius);
 
             // Draw zone circles — non-player zones first, then spawn zones on top
             // so the castle-count badge is never obscured by an adjacent circle.
             foreach (Zone zone in orderedZones.Where(z => !z.Name.StartsWith("Spawn-", StringComparison.Ordinal)))
-                DrawZone(dc, zone, positions[zone.Name]);
+                DrawZone(dc, zone, positions[zone.Name], zoneRadius);
             foreach (Zone zone in orderedZones.Where(z => z.Name.StartsWith("Spawn-", StringComparison.Ordinal)))
-                DrawZone(dc, zone, positions[zone.Name], playerIcon: isTournamentSingleCluster);
+                DrawZone(dc, zone, positions[zone.Name], zoneRadius, playerIcon: isTournamentSingleCluster);
         }
 
         // ── Zone ordering / layout ───────────────────────────────────────────────
@@ -205,7 +200,7 @@ namespace Olden_Era___Template_Editor.Services
             return ordered.Skip(zeroIndex).Concat(ordered.Take(zeroIndex)).ToList();
         }
 
-        private static Dictionary<string, Point> LayoutZones(List<Zone> zones, List<Connection> connections, MapTopology topology)
+        private static (Dictionary<string, Point> Positions, double ZoneRadius) LayoutZones(List<Zone> zones, List<Connection> connections, MapTopology topology)
         {
             // For structured topologies use the simple ring layout — it already
             // matches the actual in-game arrangement perfectly.
@@ -216,16 +211,10 @@ namespace Olden_Era___Template_Editor.Services
 
             int n = zones.Count;
             if (n == 0)
-            {
-                _zoneRadius = ZoneRadiusMax;
-                return [];
-            }
+                return ([], ZoneRadiusMax);
             if (n == 1)
-            {
-                _zoneRadius = ZoneRadiusMax;
-                return new Dictionary<string, Point>(StringComparer.Ordinal)
-                    { [zones[0].Name] = new Point(Width / 2.0, Height / 2.0) };
-            }
+                return (new Dictionary<string, Point>(StringComparer.Ordinal)
+                    { [zones[0].Name] = new Point(Width / 2.0, Height / 2.0) }, ZoneRadiusMax);
 
             const double margin = 18;
             const double minGap = 6;
@@ -341,7 +330,6 @@ namespace Olden_Era___Template_Editor.Services
                             if (r2[ringCount2 - 1] + mid <= maxExtent) lo2 = mid; else hi2 = mid;
                         }
                         double tZoneRadius  = Math.Max(lo2, 8.0);
-                        _zoneRadius         = tZoneRadius;
                         double[] tRingRadii = AssignRingRadii2(tZoneRadius);
 
                         var tResult = new Dictionary<string, Point>(StringComparer.Ordinal);
@@ -387,7 +375,7 @@ namespace Olden_Era___Template_Editor.Services
                                 }
                             }
                         }
-                        return tResult;
+                        return (tResult, tZoneRadius);
                     }
                     else if (bComponents.Count == 2)
                     {
@@ -482,7 +470,6 @@ namespace Olden_Era___Template_Editor.Services
                                 else hi = mid;
                             }
                             double ringZoneRadius = Math.Max(lo, 8.0);
-                            _zoneRadius = ringZoneRadius;
 
                             double[] ringRadii = AssignRingRadii(ringZoneRadius);
 
@@ -524,7 +511,7 @@ namespace Olden_Era___Template_Editor.Services
                             var rResult = new Dictionary<string, Point>(StringComparer.Ordinal);
                             for (int i = 0; i < n; i++)
                                 rResult[zones[i].Name] = new Point(rPx[i], rPy[i]);
-                            return rResult;
+                            return (rResult, ringZoneRadius);
                         }
                     }
                 }
@@ -570,7 +557,6 @@ namespace Olden_Era___Template_Editor.Services
                     gZoneRadius = Math.Min(ZoneRadiusMax, (chord0 - minGap) / 2.0);
                     gZoneRadius = Math.Max(gZoneRadius, 8.0);
                 }
-                _zoneRadius = gZoneRadius;
                 double idealEdge2 = gZoneRadius * 3.2;
 
                 // Measure mean raw edge length among direct connections
@@ -658,7 +644,6 @@ namespace Olden_Era___Template_Editor.Services
                     }
                     if (minDist < double.MaxValue && minDist > 0.001)
                         gZoneRadius = Math.Min(ZoneRadiusMax, Math.Max((minDist - 26.0) / 2.0, 4.0));
-                    _zoneRadius = gZoneRadius;
 
                     // ── Pass 2: rescale so circles don't bleed past border or centre ─
                     // Required clearance on every side = zoneRadius + margin.
@@ -698,7 +683,7 @@ namespace Olden_Era___Template_Editor.Services
                     var tcResult = new Dictionary<string, Point>(StringComparer.Ordinal);
                     for (int i = 0; i < n; i++)
                         tcResult[zones[i].Name] = new Point(gPx[i], gPy[i]);
-                    return tcResult;
+                    return (tcResult, gZoneRadius);
                 }
                 else
                 {
@@ -726,68 +711,8 @@ namespace Olden_Era___Template_Editor.Services
                 }
 
                 // ── Pass A+B: same correction passes as the FR path ───────────────
-                double gMinDist   = gZoneRadius * 3.8;
-                double gEdgeClear = gZoneRadius * 1.2;
-
-                for (int abPass = 0; abPass < 500; abPass++)
-                {
-                    bool anyAB = false;
-
-                    // A: hard floor — minimum centre-to-centre distance
-                    for (int i = 0; i < n; i++)
-                        for (int j = i + 1; j < n; j++)
-                        {
-                            double dx = gPx[i] - gPx[j], dy = gPy[i] - gPy[j];
-                            double d  = Math.Sqrt(dx * dx + dy * dy);
-                            if (d >= gMinDist) continue;
-                            if (d < 0.001) { dx = 1; dy = 0; d = 0.001; }
-                            double push = (gMinDist - d) / 2.0;
-                            gPx[i] += dx / d * push; gPy[i] += dy / d * push;
-                            gPx[j] -= dx / d * push; gPy[j] -= dy / d * push;
-                            anyAB = true;
-                        }
-
-                    // B: edge clearance — push nodes off connection lines
-                    for (int a = 0; a < n; a++)
-                        foreach (int b in gAdj[a])
-                        {
-                            if (b <= a) continue;
-                            double ex = gPx[b] - gPx[a], ey = gPy[b] - gPy[a];
-                            double elen2 = ex * ex + ey * ey;
-                            if (elen2 < 0.001) continue;
-                            double elenInv = 1.0 / Math.Sqrt(elen2);
-
-                            for (int c2 = 0; c2 < n; c2++)
-                            {
-                                if (c2 == a || c2 == b) continue;
-                                double tProj = ((gPx[c2] - gPx[a]) * ex + (gPy[c2] - gPy[a]) * ey) / elen2;
-                                if (tProj < 0.0 || tProj > 1.0) continue;
-                                double projX = gPx[a] + tProj * ex, projY = gPy[a] + tProj * ey;
-                                double nx2 = gPx[c2] - projX, ny2 = gPy[c2] - projY;
-                                double dist = Math.Sqrt(nx2 * nx2 + ny2 * ny2);
-                                if (dist >= gEdgeClear) continue;
-
-                                double perpX = (dist < 0.001) ? ey * elenInv : nx2 / dist;
-                                double perpY = (dist < 0.001) ? -ex * elenInv : ny2 / dist;
-                                double cx2A = projX + perpX * gEdgeClear, cy2A = projY + perpY * gEdgeClear;
-                                double cx2B = projX - perpX * gEdgeClear, cy2B = projY - perpY * gEdgeClear;
-
-                                double scoreA = 0, scoreB = 0;
-                                foreach (int nb in gAdj[c2])
-                                {
-                                    double dax = cx2A - gPx[nb], day = cy2A - gPy[nb];
-                                    double dbx = cx2B - gPx[nb], dby = cy2B - gPy[nb];
-                                    scoreA += dax * dax + day * day;
-                                    scoreB += dbx * dbx + dby * dby;
-                                }
-                                if (scoreB < scoreA) { gPx[c2] = cx2B; gPy[c2] = cy2B; }
-                                else                 { gPx[c2] = cx2A; gPy[c2] = cy2A; }
-                                anyAB = true;
-                            }
-                        }
-
-                    if (!anyAB) break;
-                }   // end Pass A+B
+                RelaxSeparationAndEdgeClearance(gPx, gPy, gAdj,
+                    minDist: gZoneRadius * 3.8, edgeClear: gZoneRadius * 1.2);
 
                 // ── Final fit: re-centre and shrink-to-fit after correction passes ─
                 // Passes A/B can push nodes outside the canvas — translate the whole
@@ -816,14 +741,14 @@ namespace Olden_Era___Template_Editor.Services
                             gPy[i] = canvasCy + (gPy[i] - canvasCy) * shrink;
                         }
                         // Also shrink the radius so circles don't overlap after scale-down
-                        _zoneRadius = Math.Max(gZoneRadius * shrink, 8.0);
+                        gZoneRadius = Math.Max(gZoneRadius * shrink, 8.0);
                     }
                 }
 
                 var gResult = new Dictionary<string, Point>(StringComparer.Ordinal);
                 for (int i = 0; i < n; i++)
                     gResult[zones[i].Name] = new Point(gPx[i], gPy[i]);
-                return gResult;
+                return (gResult, gZoneRadius);
             }
 
             var adj = new HashSet<int>[n];
@@ -882,7 +807,6 @@ namespace Olden_Era___Template_Editor.Services
                 zoneRadius = Math.Min(ZoneRadiusMax, (chord0 - minGap) / 2.0);
                 zoneRadius = Math.Max(zoneRadius, 8.0);
             }
-            _zoneRadius = zoneRadius;
 
             double idealEdge = zoneRadius * 3.2;
 
@@ -987,153 +911,19 @@ namespace Olden_Era___Template_Editor.Services
                 double minDist   = zoneRadius * 3.8;
                 double edgeClear = zoneRadius * 1.2;
 
-                for (int abPass = 0; abPass < 500; abPass++)
-                {
-                    bool anyAB = false;
-
-                    // ── A: hard floor – minimum centre-to-centre distance ─────────
-                    for (int i = 0; i < cn; i++)
-                        for (int j = i + 1; j < cn; j++)
-                        {
-                            double dx = lpx[i] - lpx[j], dy = lpy[i] - lpy[j];
-                            double d  = Math.Sqrt(dx * dx + dy * dy);
-                            if (d >= minDist) continue;
-                            if (d < 0.001) { dx = 1; dy = 0; d = 0.001; }
-                            double push = (minDist - d) / 2.0;
-                            lpx[i] += dx / d * push;  lpy[i] += dy / d * push;
-                            lpx[j] -= dx / d * push;  lpy[j] -= dy / d * push;
-                            anyAB = true;
-                        }
-
-                    // ── B: edge clearance – push nodes off connection lines ───────
-                    // Pick the side (of the edge) that keeps c2 closer to its own
-                    // neighbours.  Only flip if the other side is strictly better —
-                    // this prevents oscillation while correcting wrong-side placements.
-                    for (int a = 0; a < cn; a++)
-                        foreach (int b in ladj[a])
-                        {
-                            if (b <= a) continue;
-                            double ex = lpx[b] - lpx[a], ey = lpy[b] - lpy[a];
-                            double elen2 = ex * ex + ey * ey;
-                            if (elen2 < 0.001) continue;
-                            double elenInv = 1.0 / Math.Sqrt(elen2);
-
-                            for (int c2 = 0; c2 < cn; c2++)
-                            {
-                                if (c2 == a || c2 == b) continue;
-
-                                double tProj = ((lpx[c2] - lpx[a]) * ex + (lpy[c2] - lpy[a]) * ey) / elen2;
-                                if (tProj < 0.0 || tProj > 1.0) continue;
-
-                                double projX = lpx[a] + tProj * ex;
-                                double projY = lpy[a] + tProj * ey;
-                                double nx2   = lpx[c2] - projX;
-                                double ny2   = lpy[c2] - projY;
-                                double dist  = Math.Sqrt(nx2 * nx2 + ny2 * ny2);
-                                if (dist >= edgeClear) continue;
-
-                                // Unit perp in current offset direction (or arbitrary if on line)
-                                double perpX = (dist < 0.001) ? ey * elenInv : nx2 / dist;
-                                double perpY = (dist < 0.001) ? -ex * elenInv : ny2 / dist;
-
-                                // Both candidate positions at exactly edgeClear from projection
-                                double cx2A = projX + perpX * edgeClear;
-                                double cy2A = projY + perpY * edgeClear;
-                                double cx2B = projX - perpX * edgeClear;
-                                double cy2B = projY - perpY * edgeClear;
-
-                                // Pick whichever side keeps c2 closer to its neighbours
-                                double scoreA = 0, scoreB = 0;
-                                foreach (int nb in ladj[c2])
-                                {
-                                    double dax = cx2A - lpx[nb], day = cy2A - lpy[nb];
-                                    double dbx = cx2B - lpx[nb], dby = cy2B - lpy[nb];
-                                    scoreA += dax * dax + day * day;
-                                    scoreB += dbx * dbx + dby * dby;
-                                }
-
-                                if (scoreB < scoreA)
-                                { lpx[c2] = cx2B; lpy[c2] = cy2B; }
-                                else
-                                { lpx[c2] = cx2A; lpy[c2] = cy2A; }
-
-                                anyAB = true;
-                            }
-                        }
-
-                    if (!anyAB) break;
-                }
+                RelaxSeparationAndEdgeClearance(lpx, lpy, ladj, minDist, edgeClear);
 
                 // Final guarantee: hard-snap any node still violating an edge,
                 // using score-based side selection, then re-enforce A.
                 // Repeats until clean so A-corrections cannot re-introduce violations.
                 for (int snapPass = 0; snapPass < 200; snapPass++)
                 {
-                    bool anySnap = false;
-
-                    for (int a = 0; a < cn; a++)
-                        foreach (int b in ladj[a])
-                        {
-                            if (b <= a) continue;
-                            double ex = lpx[b] - lpx[a], ey = lpy[b] - lpy[a];
-                            double elen2 = ex * ex + ey * ey;
-                            if (elen2 < 0.001) continue;
-                            double elenInv = 1.0 / Math.Sqrt(elen2);
-
-                            for (int c2 = 0; c2 < cn; c2++)
-                            {
-                                if (c2 == a || c2 == b) continue;
-
-                                double tProj = ((lpx[c2] - lpx[a]) * ex + (lpy[c2] - lpy[a]) * ey) / elen2;
-                                if (tProj < 0.0 || tProj > 1.0) continue;
-
-                                double projX = lpx[a] + tProj * ex;
-                                double projY = lpy[a] + tProj * ey;
-                                double nx2   = lpx[c2] - projX;
-                                double ny2   = lpy[c2] - projY;
-                                double dist  = Math.Sqrt(nx2 * nx2 + ny2 * ny2);
-                                if (dist >= edgeClear) continue;
-
-                                // Pick the side that keeps c2 closer to its own neighbours
-                                double perpX = (dist < 0.001) ? ey * elenInv : nx2 / dist;
-                                double perpY = (dist < 0.001) ? -ex * elenInv : ny2 / dist;
-
-                                double cx2A = projX + perpX * edgeClear;
-                                double cy2A = projY + perpY * edgeClear;
-                                double cx2B = projX - perpX * edgeClear;
-                                double cy2B = projY - perpY * edgeClear;
-
-                                double scoreA = 0, scoreB = 0;
-                                foreach (int nb in ladj[c2])
-                                {
-                                    double dax = cx2A - lpx[nb], day = cy2A - lpy[nb];
-                                    double dbx = cx2B - lpx[nb], dby = cy2B - lpy[nb];
-                                    scoreA += dax * dax + day * day;
-                                    scoreB += dbx * dbx + dby * dby;
-                                }
-
-                                lpx[c2] = scoreB < scoreA ? cx2B : cx2A;
-                                lpy[c2] = scoreB < scoreA ? cy2B : cy2A;
-                                anySnap = true;
-                            }
-                        }
-
-                    if (!anySnap) break;
+                    if (!EnforceEdgeClearance(lpx, lpy, ladj, edgeClear)) break;
 
                     // Re-enforce A after each snap round
-                    for (int i = 0; i < cn; i++)
-                        for (int j = i + 1; j < cn; j++)
-                        {
-                            double dx = lpx[i] - lpx[j], dy = lpy[i] - lpy[j];
-                            double d  = Math.Sqrt(dx * dx + dy * dy);
-                            if (d >= minDist) continue;
-                            if (d < 0.001) { dx = 1; dy = 0; d = 0.001; }
-                            double push = (minDist - d) / 2.0;
-                            lpx[i] += dx / d * push;  lpy[i] += dy / d * push;
-                            lpx[j] -= dx / d * push;  lpy[j] -= dy / d * push;
-                        }
+                    EnforceMinSeparation(lpx, lpy, minDist);
                 }
-                compPx[c] = lpx;   // ← this line is missing
+                compPx[c] = lpx;
                 compPy[c] = lpy;
             }
 
@@ -1243,7 +1033,113 @@ namespace Olden_Era___Template_Editor.Services
                 }
             }
 
-            return positions;
+            return (positions, zoneRadius);
+        }
+
+        // ── Shared relaxation passes (Pass A / Pass B) ───────────────────────────
+        // Used by both the GeneratorPosition path and the per-component FR path.
+
+        /// <summary>
+        /// Pass A: hard floor — enforces a minimum centre-to-centre distance between
+        /// every pair of nodes by pushing violating pairs apart symmetrically.
+        /// Returns true if any node moved.
+        /// </summary>
+        private static bool EnforceMinSeparation(double[] px, double[] py, double minDist)
+        {
+            int n = px.Length;
+            bool any = false;
+            for (int i = 0; i < n; i++)
+                for (int j = i + 1; j < n; j++)
+                {
+                    double dx = px[i] - px[j], dy = py[i] - py[j];
+                    double d  = Math.Sqrt(dx * dx + dy * dy);
+                    if (d >= minDist) continue;
+                    if (d < 0.001) { dx = 1; dy = 0; d = 0.001; }
+                    double push = (minDist - d) / 2.0;
+                    px[i] += dx / d * push;  py[i] += dy / d * push;
+                    px[j] -= dx / d * push;  py[j] -= dy / d * push;
+                    any = true;
+                }
+            return any;
+        }
+
+        /// <summary>
+        /// Pass B: edge clearance — pushes nodes off connection lines.
+        /// Pick the side (of the edge) that keeps c2 closer to its own
+        /// neighbours.  Only flip if the other side is strictly better —
+        /// this prevents oscillation while correcting wrong-side placements.
+        /// Returns true if any node moved.
+        /// </summary>
+        private static bool EnforceEdgeClearance(double[] px, double[] py, HashSet<int>[] adj, double edgeClear)
+        {
+            int n = px.Length;
+            bool any = false;
+            for (int a = 0; a < n; a++)
+                foreach (int b in adj[a])
+                {
+                    if (b <= a) continue;
+                    double ex = px[b] - px[a], ey = py[b] - py[a];
+                    double elen2 = ex * ex + ey * ey;
+                    if (elen2 < 0.001) continue;
+                    double elenInv = 1.0 / Math.Sqrt(elen2);
+
+                    for (int c2 = 0; c2 < n; c2++)
+                    {
+                        if (c2 == a || c2 == b) continue;
+
+                        double tProj = ((px[c2] - px[a]) * ex + (py[c2] - py[a]) * ey) / elen2;
+                        if (tProj < 0.0 || tProj > 1.0) continue;
+
+                        double projX = px[a] + tProj * ex;
+                        double projY = py[a] + tProj * ey;
+                        double nx2   = px[c2] - projX;
+                        double ny2   = py[c2] - projY;
+                        double dist  = Math.Sqrt(nx2 * nx2 + ny2 * ny2);
+                        if (dist >= edgeClear) continue;
+
+                        // Unit perp in current offset direction (or arbitrary if on line)
+                        double perpX = (dist < 0.001) ? ey * elenInv : nx2 / dist;
+                        double perpY = (dist < 0.001) ? -ex * elenInv : ny2 / dist;
+
+                        // Both candidate positions at exactly edgeClear from projection
+                        double cx2A = projX + perpX * edgeClear;
+                        double cy2A = projY + perpY * edgeClear;
+                        double cx2B = projX - perpX * edgeClear;
+                        double cy2B = projY - perpY * edgeClear;
+
+                        // Pick whichever side keeps c2 closer to its neighbours
+                        double scoreA = 0, scoreB = 0;
+                        foreach (int nb in adj[c2])
+                        {
+                            double dax = cx2A - px[nb], day = cy2A - py[nb];
+                            double dbx = cx2B - px[nb], dby = cy2B - py[nb];
+                            scoreA += dax * dax + day * day;
+                            scoreB += dbx * dbx + dby * dby;
+                        }
+
+                        if (scoreB < scoreA)
+                        { px[c2] = cx2B; py[c2] = cy2B; }
+                        else
+                        { px[c2] = cx2A; py[c2] = cy2A; }
+
+                        any = true;
+                    }
+                }
+            return any;
+        }
+
+        /// <summary>
+        /// Passes A and B run together until both are simultaneously satisfied
+        /// (or the pass budget runs out).
+        /// </summary>
+        private static void RelaxSeparationAndEdgeClearance(double[] px, double[] py, HashSet<int>[] adj, double minDist, double edgeClear)
+        {
+            for (int abPass = 0; abPass < 500; abPass++)
+            {
+                bool anyAB = EnforceMinSeparation(px, py, minDist);
+                anyAB |= EnforceEdgeClearance(px, py, adj, edgeClear);
+                if (!anyAB) break;
+            }
         }
 
         /// <summary>
@@ -1252,15 +1148,12 @@ namespace Olden_Era___Template_Editor.Services
         /// When multiple Hub-* zones exist (tournament hub layout) each hub is placed at
         /// the centre of its own cluster and its spokes arranged around it.
         /// </summary>
-        private static Dictionary<string, Point> LayoutZonesRing(List<Zone> zones, List<Connection> connections)
+        private static (Dictionary<string, Point> Positions, double ZoneRadius) LayoutZonesRing(List<Zone> zones, List<Connection> connections)
         {
             var positions = new Dictionary<string, Point>(StringComparer.Ordinal);
             int n = zones.Count;
             if (n == 0)
-            {
-                _zoneRadius = ZoneRadiusMax;
-                return positions;
-            }
+                return (positions, ZoneRadiusMax);
 
             // ── Multi-hub (tournament) cluster layout ─────────────────────────────
             var multiHubs = zones
@@ -1307,7 +1200,6 @@ namespace Olden_Era___Template_Editor.Services
                 zoneRadius = (chord0 - connectionGap) / 2.0;
             }
             zoneRadius = Math.Min(ZoneRadiusMax, Math.Max(zoneRadius, 4.0));
-            _zoneRadius = zoneRadius;
 
             double ringRadius = Math.Max(
                 HubRadiusMin + zoneRadius + minGap,
@@ -1320,7 +1212,7 @@ namespace Olden_Era___Template_Editor.Services
             if (n == 1)
             {
                 positions[zones[0].Name] = center;
-                return positions;
+                return (positions, zoneRadius);
             }
 
             for (int i = 0; i < outer.Count; i++)
@@ -1331,7 +1223,7 @@ namespace Olden_Era___Template_Editor.Services
                     center.Y + Math.Sin(angle) * ringRadius);
             }
 
-            return positions;
+            return (positions, zoneRadius);
         }
 
         /// <summary>
@@ -1340,7 +1232,7 @@ namespace Olden_Era___Template_Editor.Services
         /// neighbours (spokes) are arranged in a ring around it.  The clusters
         /// themselves are evenly distributed around the canvas centre.
         /// </summary>
-        private static Dictionary<string, Point> LayoutZonesMultiHub(
+        private static (Dictionary<string, Point> Positions, double ZoneRadius) LayoutZonesMultiHub(
             List<Zone> zones,
             List<Connection> connections,
             List<Zone> multiHubs)
@@ -1410,8 +1302,6 @@ namespace Olden_Era___Template_Editor.Services
             zoneRadius = Math.Max(1.0, zoneRadius);
             double spokeRingRadius = Math.Max(radialLeft - zoneRadius, minSpokeR + zoneRadius);
 
-            _zoneRadius = zoneRadius;
-
             var canvasCenter = new Point(Width / 2.0, Height / 2.0);
 
             // Place each hub and its spokes.
@@ -1452,11 +1342,8 @@ namespace Olden_Era___Template_Editor.Services
                     positions[zone.Name] = canvasCenter;
             }
 
-            return positions;
+            return (positions, zoneRadius);
         }
-
-        // Per-layout computed zone radius (set by LayoutZones, used by DrawZone)
-        [ThreadStatic] private static double _zoneRadius;
 
         // ── Connections ──────────────────────────────────────────────────────────
 
@@ -2029,7 +1916,7 @@ namespace Olden_Era___Template_Editor.Services
 
         // ── Zone drawing ─────────────────────────────────────────────────────────
 
-        private static void DrawZone(DrawingContext dc, Zone zone, Point pt, bool playerIcon = false)
+        private static void DrawZone(DrawingContext dc, Zone zone, Point pt, double zoneRadius, bool playerIcon = false)
         {
             bool isSpawn    = zone.Name.StartsWith("Spawn-",   StringComparison.Ordinal);
             bool isHub      = string.Equals(zone.Name, "Hub",  StringComparison.Ordinal)
@@ -2060,7 +1947,7 @@ namespace Olden_Era___Template_Editor.Services
             if (isHoldCity)
                 outlinePen = new Pen(new SolidColorBrush(Color.FromRgb(255, 215, 0)), 3.5);
 
-            double drawRadius = isHub ? Math.Max(_zoneRadius, HubRadiusMin) : _zoneRadius;
+            double drawRadius = isHub ? Math.Max(zoneRadius, HubRadiusMin) : zoneRadius;
             dc.DrawEllipse(fillBrush, outlinePen, pt, drawRadius, drawRadius);
 
             if (isHoldCity)
@@ -2079,7 +1966,7 @@ namespace Olden_Era___Template_Editor.Services
             else if (isNeutral)
             {
                 if (castles > 0)
-                    DrawNeutralCastleContent(dc, pt, castles);
+                    DrawNeutralCastleContent(dc, pt, castles, zoneRadius);
             }
             else if (isHub)
             {
@@ -2154,14 +2041,14 @@ namespace Olden_Era___Template_Editor.Services
 
         // ── Neutral castle content (house icon + number centred in circle) ────────
 
-        private static void DrawNeutralCastleContent(DrawingContext dc, Point pt, int castles)
+        private static void DrawNeutralCastleContent(DrawingContext dc, Point pt, int castles, double zoneRadius)
         {
             string countStr = castles.ToString(CultureInfo.InvariantCulture);
 
             // Scale icon and font relative to current zone radius so they fit at any size
-            double iconW   = _zoneRadius * 0.55;
-            double fontSize = _zoneRadius * 0.62;
-            double gap     = _zoneRadius * 0.12;
+            double iconW   = zoneRadius * 0.55;
+            double fontSize = zoneRadius * 0.62;
+            double gap     = zoneRadius * 0.12;
 
             double textW  = MeasureTextWidth(countStr, fontSize);
             double totalW = iconW + gap + textW;
